@@ -26,6 +26,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvStatus: TextView
     private lateinit var tvUrl: TextView
     private lateinit var etPort: EditText
+    private lateinit var etFtpPort: EditText
+    private lateinit var etRtspPort: EditText
+    private lateinit var swHttp: Switch
+    private lateinit var swFtp: Switch
+    private lateinit var swRtsp: Switch
     private lateinit var usersContainer: LinearLayout
     private lateinit var mediaContainer: LinearLayout
 
@@ -79,7 +84,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val iconView = ImageView(this).apply {
-            setImageResource(R.drawable.ic_mas_server)
+            setImageResource(R.drawable.ic_mas_prism)
             layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
         }
         val titleCol = LinearLayout(this).apply {
@@ -93,7 +98,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#38BDF8"))
         })
         titleCol.addView(TextView(this).apply {
-            text = "سيرفر بث بيانات • تحكم كامل بالمستخدمين والصلاحيات"
+            text = "بث دائم • HTTP / FTP / RTSP • تحكم بالصلاحيات"
             textSize = 12.5f
             setTextColor(Color.parseColor("#93A7C7"))
         })
@@ -103,15 +108,15 @@ class MainActivity : AppCompatActivity() {
 
         val statusCard = cardBox("#0D1628", "#223659")
         tvStatus = TextView(this).apply {
-            textSize = 14.5f
+            textSize = 14f
             setTextColor(Color.WHITE)
         }
         tvUrl = TextView(this).apply {
-            textSize = 13.5f
+            textSize = 13f
             setTextColor(Color.parseColor("#38BDF8"))
             setPadding(0, dp(6), 0, dp(10))
         }
-        etPort = styledEditText("البورت (1024 - 65535)", InputType.TYPE_CLASS_NUMBER).apply {
+        etPort = styledEditText("بورت HTTP (1024 - 65535)", InputType.TYPE_CLASS_NUMBER).apply {
             setText(ServerStore.config.port.toString())
         }
         statusCard.addView(tvStatus)
@@ -129,12 +134,7 @@ class MainActivity : AppCompatActivity() {
         row1.addView(spaceH(8))
         row1.addView(styledButton("إعادة بالبورت", "#0284C7").apply {
             layoutParams = weightParams()
-            setOnClickListener {
-                val p = etPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: 9999
-                ServerStore.config.port = p
-                ServerStore.save(this@MainActivity)
-                sendService(ServerService.ACT_RESTART)
-            }
+            setOnClickListener { sendService(ServerService.ACT_RESTART) }
         })
         row1.addView(spaceH(8))
         row1.addView(styledButton("إيقاف", "#991B1B").apply {
@@ -183,6 +183,43 @@ class MainActivity : AppCompatActivity() {
         }
         statusCard.addView(qrBtn)
         root.addView(statusCard)
+
+        val protoCard = cardBox("#0D1628", "#223659")
+        protoCard.addView(sectionTitle("البروتوكولات (HTTP / FTP / RTSP)"))
+
+        swHttp = Switch(this).apply {
+            text = "تفعيل HTTP (الواجهة والبث)"
+            setTextColor(Color.WHITE)
+            isChecked = ServerStore.config.enableHttp
+        }
+        swFtp = Switch(this).apply {
+            text = "تفعيل FTP (نقل الملفات)"
+            setTextColor(Color.WHITE)
+            isChecked = ServerStore.config.enableFtp
+        }
+        swRtsp = Switch(this).apply {
+            text = "تفعيل RTSP (إشارة البث)"
+            setTextColor(Color.WHITE)
+            isChecked = ServerStore.config.enableRtsp
+        }
+        etFtpPort = styledEditText("بورت FTP (افتراضي 2121)", InputType.TYPE_CLASS_NUMBER).apply {
+            setText(ServerStore.config.ftpPort.toString())
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+        }
+        etRtspPort = styledEditText("بورت RTSP (افتراضي 8554)", InputType.TYPE_CLASS_NUMBER).apply {
+            setText(ServerStore.config.rtspPort.toString())
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+        }
+        protoCard.addView(swHttp)
+        protoCard.addView(swFtp)
+        protoCard.addView(swRtsp)
+        protoCard.addView(etFtpPort)
+        protoCard.addView(etRtspPort)
+        protoCard.addView(styledButton("حفظ وتطبيق البروتوكولات", "#6D28D9").apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            setOnClickListener { sendService(ServerService.ACT_RESTART) }
+        })
+        root.addView(protoCard)
 
         val authCard = cardBox("#0D1628", "#223659")
         authCard.addView(sectionTitle("الدخول والواجهة"))
@@ -304,18 +341,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderAll() {
+        val cfg = ServerStore.config
         val eng = ServerService.engine
         val running = eng?.isRunning() == true
-        val port = if (running) eng?.activePort ?: ServerStore.config.port else ServerStore.config.port
+        val port = if (running) eng?.activePort ?: cfg.port else cfg.port
         val err = eng?.lastError ?: ServerService.lastError
+        val host = ip()
 
         tvStatus.text = buildString {
-            append("الوضع: بث (TX) | الواجهة: ${ServerStore.config.themeMode.labelAr}\n")
-            append("الحالة: ${if (running) "يعمل الآن" else "متوقف"}\n")
-            append("المتصلون: ${eng?.activeCount() ?: 0}/${ServerStore.config.maxUsers} | الملفات: ${ServerStore.media.size} | المستخدمون: ${ServerStore.users.size}")
+            append("الوضع: بث (TX) | الواجهة: ${cfg.themeMode.labelAr}\n")
+            append("HTTP: ${if (running && cfg.enableHttp) "يعمل ($port)" else "متوقف"} | ")
+            append("FTP: ${if (ServerService.ftpServer?.isRunning() == true) "يعمل (${cfg.ftpPort})" else "متوقف"} | ")
+            append("RTSP: ${if (ServerService.rtspServer?.isRunning() == true) "يعمل (${cfg.rtspPort})" else "متوقف"}\n")
+            append("المتصلون: ${eng?.activeCount() ?: 0}/${cfg.maxUsers} | الملفات: ${ServerStore.media.size}")
             if (!err.isNullOrBlank()) append("\nتنبيه: $err")
         }
-        tvUrl.text = "http://${ip()}:$port"
+        tvUrl.text = "http://$host:$port  •  ftp://$host:${cfg.ftpPort}  •  rtsp://$host:${cfg.rtspPort}/live"
 
         renderUsers()
         renderMedia()
@@ -427,10 +468,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun sendService(action: String) {
-        val port = etPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: ServerStore.config.port
+        val cfg = ServerStore.config
+        cfg.enableHttp = swHttp.isChecked
+        cfg.enableFtp = swFtp.isChecked
+        cfg.enableRtsp = swRtsp.isChecked
+        cfg.port = etPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: cfg.port
+        cfg.ftpPort = etFtpPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: cfg.ftpPort
+        cfg.rtspPort = etRtspPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: cfg.rtspPort
+        ServerStore.save(this)
+
         val i = Intent(this, ServerService::class.java).apply {
             this.action = action
-            putExtra(ServerService.EXTRA_PORT, port)
+            putExtra(ServerService.EXTRA_PORT, cfg.port)
+            putExtra(ServerService.EXTRA_FTP_PORT, cfg.ftpPort)
+            putExtra(ServerService.EXTRA_RTSP_PORT, cfg.rtspPort)
         }
         if (action == ServerService.ACT_STOP) {
             startService(i)
@@ -501,58 +552,3 @@ class MainActivity : AppCompatActivity() {
             ?.hostAddress
     }.getOrNull() ?: "192.168.43.1"
 }
-val protoCard = cardBox("#0D1628", "#223659")
-protoCard.addView(sectionTitle("البروتوكولات (HTTP / FTP / RTSP)"))
-
-val swHttp = Switch(this).apply {
-    text = "تفعيل HTTP (الواجهة والبث)"
-    setTextColor(Color.WHITE)
-    isChecked = ServerStore.config.enableHttp
-}
-val swFtp = Switch(this).apply {
-    text = "تفعيل FTP (نقل الملفات)"
-    setTextColor(Color.WHITE)
-    isChecked = ServerStore.config.enableFtp
-}
-val swRtsp = Switch(this).apply {
-    text = "تفعيل RTSP (إشارة البث)"
-    setTextColor(Color.WHITE)
-    isChecked = ServerStore.config.enableRtsp
-}
-
-val etFtpPort = styledEditText("بورت FTP (افتراضي 2121)", InputType.TYPE_CLASS_NUMBER).apply {
-    setText(ServerStore.config.ftpPort.toString())
-    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
-}
-val etRtspPort = styledEditText("بورت RTSP (افتراضي 8554)", InputType.TYPE_CLASS_NUMBER).apply {
-    setText(ServerStore.config.rtspPort.toString())
-    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
-}
-
-protoCard.addView(swHttp)
-protoCard.addView(swFtp)
-protoCard.addView(swRtsp)
-protoCard.addView(etFtpPort)
-protoCard.addView(etRtspPort)
-protoCard.addView(styledButton("حفظ وتطبيق البروتوكولات", "#6D28D9").apply {
-    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
-    setOnClickListener {
-        val cfg = ServerStore.config
-        cfg.enableHttp = swHttp.isChecked
-        cfg.enableFtp = swFtp.isChecked
-        cfg.enableRtsp = swRtsp.isChecked
-        cfg.port = etPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: 9999
-        cfg.ftpPort = etFtpPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: 2121
-        cfg.rtspPort = etRtspPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: 8554
-        ServerStore.save(this@MainActivity)
-
-        val i = Intent(this@MainActivity, ServerService::class.java).apply {
-            action = ServerService.ACT_RESTART
-            putExtra(ServerService.EXTRA_PORT, cfg.port)
-            putExtra(ServerService.EXTRA_FTP_PORT, cfg.ftpPort)
-            putExtra(ServerService.EXTRA_RTSP_PORT, cfg.rtspPort)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
-        tvStatus.postDelayed({ renderAll() }, 500)
-    }
-})
