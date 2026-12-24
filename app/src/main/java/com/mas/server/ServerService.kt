@@ -4,9 +4,12 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 
 class ServerService : Service() {
@@ -29,6 +32,9 @@ class ServerService : Service() {
         var lastError: String? = null
     }
 
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+
     override fun onCreate() {
         super.onCreate()
         ServerStore.init(this)
@@ -43,10 +49,13 @@ class ServerService : Service() {
 
         if (action == ACT_STOP) {
             stopAllProtocols()
+            releaseLocks()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
+
+        acquireLocks()
 
         val cfg = ServerStore.config
         val httpPort = (intent?.getIntExtra(EXTRA_PORT, cfg.port) ?: cfg.port).coerceIn(1024, 65535)
@@ -69,18 +78,69 @@ class ServerService : Service() {
             startEnabledProtocols(cfg, httpPort, ftpPort, rtspPort)
         } catch (e: Exception) {
             lastError = e.message ?: e.javaClass.simpleName
-            updateNotification("خطأ تشغيل: $lastError")
+            updateNotification("تنبيه: $lastError")
         }
 
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        val cfg = ServerStore.config
+        if (cfg.enableHttp || cfg.enableFtp || cfg.enableRtsp) {
+            val i = Intent(applicationContext, ServerService::class.java).apply {
+                action = ACT_START
+                putExtra(EXTRA_PORT, cfg.port)
+                putExtra(EXTRA_FTP_PORT, cfg.ftpPort)
+                putExtra(EXTRA_RTSP_PORT, cfg.rtspPort)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                applicationContext.startForegroundService(i)
+            } else {
+                applicationContext.startService(i)
+            }
+        }
+    }
+
     override fun onDestroy() {
         stopAllProtocols()
+        releaseLocks()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun acquireLocks() {
+        runCatching {
+            if (wakeLock == null) {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MAS:ServerWakeLock").apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wakeLock?.isHeld == false) wakeLock?.acquire()
+        }
+        runCatching {
+            if (wifiLock == null) {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                @Suppress("DEPRECATION")
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                } else {
+                    WifiManager.WIFI_MODE_FULL
+                }
+                wifiLock = wm.createWifiLock(mode, "MAS:ServerWifiLock").apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wifiLock?.isHeld == false) wifiLock?.acquire()
+        }
+    }
+
+    private fun releaseLocks() {
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+    }
 
     private fun startEnabledProtocols(
         cfg: ServerConfig,
@@ -90,7 +150,7 @@ class ServerService : Service() {
     ) {
         if (cfg.enableHttp) {
             if (engine == null) engine = ServerEngine(applicationContext)
-            if (actionNeedsRestart(engine?.isRunning() == true, engine?.activePort, httpPort)) {
+            if (engine?.isRunning() == true && engine?.activePort != httpPort) {
                 engine?.restart(httpPort)
             } else {
                 engine?.start(httpPort)
@@ -116,10 +176,6 @@ class ServerService : Service() {
         }
     }
 
-    private fun actionNeedsRestart(running: Boolean, currentPort: Int?, targetPort: Int): Boolean {
-        return running && currentPort != null && currentPort != targetPort
-    }
-
     private fun stopAllProtocols() {
         runCatching { engine?.stop() }
         runCatching { ftpServer?.stop() }
@@ -131,7 +187,7 @@ class ServerService : Service() {
         if (cfg.enableHttp) parts.add("HTTP:$httpPort")
         if (cfg.enableFtp) parts.add("FTP:$ftpPort")
         if (cfg.enableRtsp) parts.add("RTSP:$rtspPort")
-        return if (parts.isEmpty()) "لا توجد بروتوكولات مفعلة" else parts.joinToString(" | ")
+        return if (parts.isEmpty()) "كل البروتوكولات متوقفة" else parts.joinToString(" | ")
     }
 
     private fun createNotificationChannel() {
@@ -142,7 +198,7 @@ class ServerService : Service() {
                 "MAS Broadcast Server",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "خدمة بث البيانات المحلية (HTTP / FTP / RTSP)"
+                description = "بث دائم محلي (HTTP / FTP / RTSP)"
             }
             mgr.createNotificationChannel(channel)
         }
