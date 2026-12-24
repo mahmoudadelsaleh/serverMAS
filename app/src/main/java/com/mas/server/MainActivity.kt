@@ -166,6 +166,24 @@ class MainActivity : AppCompatActivity() {
             }
         })
         statusCard.addView(row2)
+
+        val qrBtn = styledButton("عرض QR الدخول", "#0F766E").apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            setOnClickListener {
+                val bmp = QrGenerator.createBitmap(currentUrl(), 540)
+                val iv = ImageView(this@MainActivity).apply {
+                    setImageBitmap(bmp)
+                    setPadding(32, 32, 32, 32)
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("امسح للاتصال بالسيرفر")
+                    .setMessage(currentUrl())
+                    .setView(iv)
+                    .setPositiveButton("إغلاق", null)
+                    .show()
+            }
+        }
+        statusCard.addView(qrBtn)
         root.addView(statusCard)
 
         // كارت إعدادات الدخول والواجهة
