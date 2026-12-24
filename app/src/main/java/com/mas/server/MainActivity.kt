@@ -501,3 +501,58 @@ class MainActivity : AppCompatActivity() {
             ?.hostAddress
     }.getOrNull() ?: "192.168.43.1"
 }
+val protoCard = cardBox("#0D1628", "#223659")
+protoCard.addView(sectionTitle("البروتوكولات (HTTP / FTP / RTSP)"))
+
+val swHttp = Switch(this).apply {
+    text = "تفعيل HTTP (الواجهة والبث)"
+    setTextColor(Color.WHITE)
+    isChecked = ServerStore.config.enableHttp
+}
+val swFtp = Switch(this).apply {
+    text = "تفعيل FTP (نقل الملفات)"
+    setTextColor(Color.WHITE)
+    isChecked = ServerStore.config.enableFtp
+}
+val swRtsp = Switch(this).apply {
+    text = "تفعيل RTSP (إشارة البث)"
+    setTextColor(Color.WHITE)
+    isChecked = ServerStore.config.enableRtsp
+}
+
+val etFtpPort = styledEditText("بورت FTP (افتراضي 2121)", InputType.TYPE_CLASS_NUMBER).apply {
+    setText(ServerStore.config.ftpPort.toString())
+    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+}
+val etRtspPort = styledEditText("بورت RTSP (افتراضي 8554)", InputType.TYPE_CLASS_NUMBER).apply {
+    setText(ServerStore.config.rtspPort.toString())
+    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+}
+
+protoCard.addView(swHttp)
+protoCard.addView(swFtp)
+protoCard.addView(swRtsp)
+protoCard.addView(etFtpPort)
+protoCard.addView(etRtspPort)
+protoCard.addView(styledButton("حفظ وتطبيق البروتوكولات", "#6D28D9").apply {
+    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+    setOnClickListener {
+        val cfg = ServerStore.config
+        cfg.enableHttp = swHttp.isChecked
+        cfg.enableFtp = swFtp.isChecked
+        cfg.enableRtsp = swRtsp.isChecked
+        cfg.port = etPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: 9999
+        cfg.ftpPort = etFtpPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: 2121
+        cfg.rtspPort = etRtspPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: 8554
+        ServerStore.save(this@MainActivity)
+
+        val i = Intent(this@MainActivity, ServerService::class.java).apply {
+            action = ServerService.ACT_RESTART
+            putExtra(ServerService.EXTRA_PORT, cfg.port)
+            putExtra(ServerService.EXTRA_FTP_PORT, cfg.ftpPort)
+            putExtra(ServerService.EXTRA_RTSP_PORT, cfg.rtspPort)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
+        tvStatus.postDelayed({ renderAll() }, 500)
+    }
+})
