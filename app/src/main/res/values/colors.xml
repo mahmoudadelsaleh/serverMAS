@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mas_bg">#070B14</color>
+    <color name="mas_card">#0D1628</color>
+    <color name="mas_card_alt">#12203A</color>
+    <color name="mas_stroke">#223659</color>
+    <color name="mas_accent">#38BDF8</color>
+    <color name="mas_accent_dark">#0284C7</color>
+    <color name="mas_success">#15803D</color>
+    <color name="mas_danger">#991B1B</color>
+    <color name="mas_text">#FFFFFF</color>
+    <color name="mas_muted">#93A7C7</color>
+</resources>
