@@ -74,7 +74,6 @@ class MainActivity : AppCompatActivity() {
         }
         sv.addView(root)
 
-        // رأس التطبيق مع الأيقونة
         val header = cardBox("#0E1A30", "#1E3A5F").apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -102,7 +101,6 @@ class MainActivity : AppCompatActivity() {
         header.addView(titleCol)
         root.addView(header)
 
-        // كارت الحالة والبورت
         val statusCard = cardBox("#0D1628", "#223659")
         tvStatus = TextView(this).apply {
             textSize = 14.5f
@@ -186,7 +184,6 @@ class MainActivity : AppCompatActivity() {
         statusCard.addView(qrBtn)
         root.addView(statusCard)
 
-        // كارت إعدادات الدخول والواجهة
         val authCard = cardBox("#0D1628", "#223659")
         authCard.addView(sectionTitle("الدخول والواجهة"))
 
@@ -240,7 +237,6 @@ class MainActivity : AppCompatActivity() {
         })
         root.addView(authCard)
 
-        // كارت إدارة المستخدمين
         val usersCard = cardBox("#0D1628", "#223659")
         usersCard.addView(sectionTitle("المستخدمون وحسابات الدخول"))
         val etUser = styledEditText("اسم المستخدم", InputType.TYPE_CLASS_TEXT)
@@ -278,7 +274,6 @@ class MainActivity : AppCompatActivity() {
         usersCard.addView(usersContainer)
         root.addView(usersCard)
 
-        // كارت المحتوى والصلاحيات
         val mediaCard = cardBox("#0D1628", "#223659")
         mediaCard.addView(sectionTitle("المحتوى وصلاحيات الوصول"))
         mediaCard.addView(styledButton("+ إضافة ملف (فيديو/صور/صوت/نصوص/ZIP)", "#0284C7").apply {
@@ -298,6 +293,14 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         renderAll()
+    }
+
+    private fun replaceMediaItem(index: Int, updated: MediaItem) {
+        if (index in ServerStore.media.indices) {
+            ServerStore.media[index] = updated
+            ServerStore.save(this)
+            renderAll()
+        }
     }
 
     private fun renderAll() {
@@ -354,7 +357,7 @@ class MainActivity : AppCompatActivity() {
             })
             return
         }
-        ServerStore.media.forEach { item ->
+        ServerStore.media.forEachIndexed { index, item ->
             val box = cardBox("#12203A", "#2A436E")
             val accessText = if (item.publicAccess) {
                 "عام (يشمله المجهول والجميع)"
@@ -377,22 +380,23 @@ class MainActivity : AppCompatActivity() {
             btns.addView(styledButton(if (item.publicAccess) "جعله مخصصًا" else "جعله عامًا", "#0369A1").apply {
                 layoutParams = weightParams()
                 setOnClickListener {
-                    item.publicAccess = !item.publicAccess
-                    ServerStore.save(this@MainActivity)
-                    renderAll()
+                    replaceMediaItem(index, item.copy(publicAccess = !item.publicAccess))
                 }
             })
             btns.addView(spaceH(6))
             btns.addView(styledButton("تحديد مستخدمين", "#334155").apply {
                 layoutParams = weightParams()
-                setOnClickListener { showUserPermissionsDialog(item) }
+                setOnClickListener { showUserPermissionsDialog(index, item) }
             })
             btns.addView(spaceH(6))
             btns.addView(styledButton("حذف", "#7F1D1D").apply {
+                layoutParams = weightParams()
                 setOnClickListener {
-                    ServerStore.media.remove(item)
-                    ServerStore.save(this@MainActivity)
-                    renderAll()
+                    if (index in ServerStore.media.indices) {
+                        ServerStore.media.removeAt(index)
+                        ServerStore.save(this@MainActivity)
+                        renderAll()
+                    }
                 }
             })
             box.addView(btns)
@@ -400,24 +404,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showUserPermissionsDialog(item: MediaItem) {
+    private fun showUserPermissionsDialog(index: Int, item: MediaItem) {
         val candidates = ServerStore.users.filter { !it.isAdmin }
         if (candidates.isEmpty()) {
             Toast.makeText(this, "أضف مستخدمين عاديين أولًا", Toast.LENGTH_SHORT).show()
             return
         }
         val names = candidates.map { it.username }.toTypedArray()
-        val checked = candidates.map { item.allowedUsers.contains(it.username) }.toBooleanArray()
+        val updatedAllowed = item.allowedUsers.toMutableSet()
+        val checked = candidates.map { updatedAllowed.contains(it.username) }.toBooleanArray()
 
         AlertDialog.Builder(this)
             .setTitle("صلاحيات: ${item.title}")
             .setMultiChoiceItems(names, checked) { _, which, isChecked ->
-                if (isChecked) item.allowedUsers.add(names[which]) else item.allowedUsers.remove(names[which])
+                if (isChecked) updatedAllowed.add(names[which]) else updatedAllowed.remove(names[which])
             }
             .setPositiveButton("حفظ") { _, _ ->
-                item.publicAccess = false
-                ServerStore.save(this)
-                renderAll()
+                replaceMediaItem(index, item.copy(publicAccess = false, allowedUsers = updatedAllowed))
             }
             .setNegativeButton("إلغاء", null)
             .show()
