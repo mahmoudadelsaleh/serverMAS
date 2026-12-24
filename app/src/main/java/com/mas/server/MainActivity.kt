@@ -4,14 +4,18 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -20,11 +24,16 @@ import java.util.UUID
 class MainActivity : AppCompatActivity() {
 
     private lateinit var tvStatus: TextView
+    private lateinit var tvUrl: TextView
     private lateinit var etPort: EditText
+    private lateinit var usersContainer: LinearLayout
+    private lateinit var mediaContainer: LinearLayout
 
     private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
         if (u == null) return@registerForActivityResult
-        contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching {
+            contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         var name = "file"
         var size = 0L
         contentResolver.query(u, null, null, null, null)?.use { c ->
@@ -32,7 +41,7 @@ class MainActivity : AppCompatActivity() {
             val si = c.getColumnIndex(OpenableColumns.SIZE)
             if (c.moveToFirst()) {
                 if (ni >= 0) name = c.getString(ni) ?: "file"
-                if (sizeIdxValid(si)) size = c.getLong(si)
+                if (si >= 0) size = c.getLong(si)
             }
         }
         ServerStore.media.add(
@@ -48,52 +57,80 @@ class MainActivity : AppCompatActivity() {
             )
         )
         ServerStore.save(this)
-        refresh()
+        renderAll()
     }
-
-    private fun sizeIdxValid(idx: Int) = idx >= 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ServerStore.init(this)
 
-        val sv = ScrollView(this).apply { setBackgroundColor(Color.parseColor("#070B14")) }
-        val col = LinearLayout(this).apply {
+        val sv = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#070B14"))
+            isFillViewport = true
+        }
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 48, 32, 48)
+            setPadding(28, 42, 28, 56)
         }
-        sv.addView(col)
+        sv.addView(root)
 
-        val title = TextView(this).apply {
-            text = "MAS Broadcast Server (إرسال فقط)"
-            textSize = 22f
+        // رأس التطبيق مع الأيقونة
+        val header = cardBox("#0E1A30", "#1E3A5F").apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val iconView = ImageView(this).apply {
+            setImageResource(R.drawable.ic_mas_server)
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+        }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        titleCol.addView(TextView(this).apply {
+            text = "MAS Broadcast Server"
+            textSize = 20f
+            setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.parseColor("#38BDF8"))
-        }
-        col.addView(title)
+        })
+        titleCol.addView(TextView(this).apply {
+            text = "سيرفر بث بيانات • تحكم كامل بالمستخدمين والصلاحيات"
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#93A7C7"))
+        })
+        header.addView(iconView)
+        header.addView(titleCol)
+        root.addView(header)
 
+        // كارت الحالة والبورت
+        val statusCard = cardBox("#0D1628", "#223659")
         tvStatus = TextView(this).apply {
-            textSize = 15f
+            textSize = 14.5f
             setTextColor(Color.WHITE)
-            setPadding(0, 14, 0, 14)
         }
-        col.addView(tvStatus)
-
-        etPort = EditText(this).apply {
-            hint = "البورت (1024 - 65535)"
-            inputType = InputType.TYPE_CLASS_NUMBER
+        tvUrl = TextView(this).apply {
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#38BDF8"))
+            setPadding(0, dp(6), 0, dp(10))
+        }
+        etPort = styledEditText("البورت (1024 - 65535)", InputType.TYPE_CLASS_NUMBER).apply {
             setText(ServerStore.config.port.toString())
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
         }
-        col.addView(etPort)
+        statusCard.addView(tvStatus)
+        statusCard.addView(tvUrl)
+        statusCard.addView(etPort)
 
-        col.addView(Button(this).apply {
-            text = "تشغيل البث"
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        row1.addView(styledButton("تشغيل", "#15803D").apply {
+            layoutParams = weightParams()
             setOnClickListener { sendService(ServerService.ACT_START) }
         })
-
-        col.addView(Button(this).apply {
-            text = "حفظ البورت وإعادة التشغيل"
+        row1.addView(spaceH(8))
+        row1.addView(styledButton("إعادة بالبورت", "#0284C7").apply {
+            layoutParams = weightParams()
             setOnClickListener {
                 val p = etPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: 9999
                 ServerStore.config.port = p
@@ -101,34 +138,39 @@ class MainActivity : AppCompatActivity() {
                 sendService(ServerService.ACT_RESTART)
             }
         })
-
-        col.addView(Button(this).apply {
-            text = "إيقاف البث"
+        row1.addView(spaceH(8))
+        row1.addView(styledButton("إيقاف", "#991B1B").apply {
+            layoutParams = weightParams()
             setOnClickListener { sendService(ServerService.ACT_STOP) }
         })
+        statusCard.addView(row1)
 
-        col.addView(Button(this).apply {
-            text = "نسخ رابط البث"
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        row2.addView(styledButton("نسخ الرابط", "#1E293B").apply {
+            layoutParams = weightParams()
             setOnClickListener {
-                val url = "http://${ip()}:${ServerStore.config.port}"
+                val url = currentUrl()
                 (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
-                    .setPrimaryClip(ClipData.newPlainText("u", url))
-                Toast.makeText(this@MainActivity, url, Toast.LENGTH_SHORT).show()
+                    .setPrimaryClip(ClipData.newPlainText("url", url))
+                Toast.makeText(this@MainActivity, "تم نسخ $url", Toast.LENGTH_SHORT).show()
             }
         })
-
-        col.addView(Button(this).apply {
-            text = "فتح في المتصفح"
+        row2.addView(spaceH(8))
+        row2.addView(styledButton("فتح في المتصفح", "#1D4ED8").apply {
+            layoutParams = weightParams()
             setOnClickListener {
-                val url = "http://${ip()}:${ServerStore.config.port}"
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl())))
             }
         })
+        statusCard.addView(row2)
+        root.addView(statusCard)
 
-        col.addView(Button(this).apply {
-            text = "+ إضافة ملف للبث"
-            setOnClickListener { pick.launch(arrayOf("*/*")) }
-        })
+        // كارت إعدادات الدخول والواجهة
+        val authCard = cardBox("#0D1628", "#223659")
+        authCard.addView(sectionTitle("الدخول والواجهة"))
 
         val sp = Spinner(this).apply {
             adapter = ArrayAdapter(
@@ -137,23 +179,230 @@ class MainActivity : AppCompatActivity() {
                 ThemeMode.values().map { it.labelAr }
             )
             setSelection(ServerStore.config.themeMode.ordinal)
+            setBackgroundColor(Color.parseColor("#16233B"))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                     ServerStore.config.themeMode = ThemeMode.values()[pos]
                     ServerStore.save(this@MainActivity)
+                    renderAll()
                 }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
         }
-        col.addView(sp)
+        authCard.addView(sp)
+
+        val etMaxUsers = styledEditText("الحد الأقصى للمستخدمين", InputType.TYPE_CLASS_NUMBER).apply {
+            setText(ServerStore.config.maxUsers.toString())
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        }
+        val swGuest = Switch(this).apply {
+            text = "السماح بالدخول المجهول (Guest)"
+            setTextColor(Color.WHITE)
+            isChecked = ServerStore.config.allowGuest
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        val swAuth = Switch(this).apply {
+            text = "إجبار تسجيل الدخول قبل العرض"
+            setTextColor(Color.WHITE)
+            isChecked = ServerStore.config.requireAuth
+            setPadding(0, dp(4), 0, dp(10))
+        }
+        authCard.addView(etMaxUsers)
+        authCard.addView(swGuest)
+        authCard.addView(swAuth)
+        authCard.addView(styledButton("حفظ إعدادات الدخول", "#0369A1").apply {
+            setOnClickListener {
+                ServerStore.config.maxUsers = etMaxUsers.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 10
+                ServerStore.config.allowGuest = swGuest.isChecked
+                ServerStore.config.requireAuth = swAuth.isChecked
+                ServerStore.save(this@MainActivity)
+                Toast.makeText(this@MainActivity, "تم حفظ إعدادات الدخول", Toast.LENGTH_SHORT).show()
+                renderAll()
+            }
+        })
+        root.addView(authCard)
+
+        // كارت إدارة المستخدمين
+        val usersCard = cardBox("#0D1628", "#223659")
+        usersCard.addView(sectionTitle("المستخدمون وحسابات الدخول"))
+        val etUser = styledEditText("اسم المستخدم", InputType.TYPE_CLASS_TEXT)
+        val etPass = styledEditText("كلمة المرور", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        }
+        val cbAdmin = CheckBox(this).apply {
+            text = "صلاحية أدمن (يرى كل الملفات)"
+            setTextColor(Color.parseColor("#CBD5E1"))
+        }
+        usersCard.addView(etUser)
+        usersCard.addView(etPass)
+        usersCard.addView(cbAdmin)
+        usersCard.addView(styledButton("+ إضافة مستخدم", "#15803D").apply {
+            setOnClickListener {
+                val u = etUser.text.toString().trim()
+                val p = etPass.text.toString().trim()
+                if (u.isEmpty() || p.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "أدخل اسم المستخدم وكلمة المرور", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                ServerStore.users.removeAll { it.username == u }
+                ServerStore.users.add(UserAccount(u, p, cbAdmin.isChecked))
+                ServerStore.save(this@MainActivity)
+                etUser.setText("")
+                etPass.setText("")
+                cbAdmin.isChecked = false
+                renderAll()
+            }
+        })
+        usersContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        usersCard.addView(usersContainer)
+        root.addView(usersCard)
+
+        // كارت المحتوى والصلاحيات
+        val mediaCard = cardBox("#0D1628", "#223659")
+        mediaCard.addView(sectionTitle("المحتوى وصلاحيات الوصول"))
+        mediaCard.addView(styledButton("+ إضافة ملف (فيديو/صور/صوت/نصوص/ZIP)", "#0284C7").apply {
+            setOnClickListener { pick.launch(arrayOf("*/*")) }
+        })
+        mediaContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        mediaCard.addView(mediaContainer)
+        root.addView(mediaCard)
 
         setContentView(sv)
-        refresh()
+        renderAll()
     }
 
     override fun onResume() {
         super.onResume()
-        refresh()
+        renderAll()
+    }
+
+    private fun renderAll() {
+        val eng = ServerService.engine
+        val running = eng?.isRunning() == true
+        val port = if (running) eng?.activePort ?: ServerStore.config.port else ServerStore.config.port
+        val err = eng?.lastError ?: ServerService.lastError
+
+        tvStatus.text = buildString {
+            append("الوضع: بث (TX) | الواجهة: ${ServerStore.config.themeMode.labelAr}\n")
+            append("الحالة: ${if (running) "يعمل الآن" else "متوقف"}\n")
+            append("المتصلون: ${eng?.activeCount() ?: 0}/${ServerStore.config.maxUsers} | الملفات: ${ServerStore.media.size} | المستخدمون: ${ServerStore.users.size}")
+            if (!err.isNullOrBlank()) append("\nتنبيه: $err")
+        }
+        tvUrl.text = "http://${ip()}:$port"
+
+        renderUsers()
+        renderMedia()
+    }
+
+    private fun renderUsers() {
+        usersContainer.removeAllViews()
+        ServerStore.users.forEach { u ->
+            val row = cardBox("#12203A", "#2A436E").apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val info = TextView(this).apply {
+                layoutParams = weightParams()
+                setTextColor(Color.WHITE)
+                text = "${u.username} (${if (u.isAdmin) "أدمن" else "مستخدم"})"
+            }
+            row.addView(info)
+            if (u.username != "admin") {
+                row.addView(styledButton("حذف", "#7F1D1D").apply {
+                    setOnClickListener {
+                        ServerStore.users.removeAll { it.username == u.username }
+                        ServerStore.media.forEach { it.allowedUsers.remove(u.username) }
+                        ServerStore.save(this@MainActivity)
+                        renderAll()
+                    }
+                })
+            }
+            usersContainer.addView(row)
+        }
+    }
+
+    private fun renderMedia() {
+        mediaContainer.removeAllViews()
+        if (ServerStore.media.isEmpty()) {
+            mediaContainer.addView(TextView(this).apply {
+                text = "لا توجد ملفات مضافة بعد."
+                setTextColor(Color.parseColor("#93A7C7"))
+            })
+            return
+        }
+        ServerStore.media.forEach { item ->
+            val box = cardBox("#12203A", "#2A436E")
+            val accessText = if (item.publicAccess) {
+                "عام (يشمله المجهول والجميع)"
+            } else {
+                "مخصص: ${if (item.allowedUsers.isEmpty()) "الأدمن فقط" else item.allowedUsers.joinToString(", ")}"
+            }
+            box.addView(TextView(this).apply {
+                text = "${item.title}  •  ${item.fileName}"
+                setTextColor(Color.WHITE)
+                setTypeface(typeface, Typeface.BOLD)
+            })
+            box.addView(TextView(this).apply {
+                text = accessText
+                textSize = 12.5f
+                setTextColor(Color.parseColor("#7DD3FC"))
+                setPadding(0, dp(4), 0, dp(8))
+            })
+
+            val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            btns.addView(styledButton(if (item.publicAccess) "جعله مخصصًا" else "جعله عامًا", "#0369A1").apply {
+                layoutParams = weightParams()
+                setOnClickListener {
+                    item.publicAccess = !item.publicAccess
+                    ServerStore.save(this@MainActivity)
+                    renderAll()
+                }
+            })
+            btns.addView(spaceH(6))
+            btns.addView(styledButton("تحديد مستخدمين", "#334155").apply {
+                layoutParams = weightParams()
+                setOnClickListener { showUserPermissionsDialog(item) }
+            })
+            btns.addView(spaceH(6))
+            btns.addView(styledButton("حذف", "#7F1D1D").apply {
+                setOnClickListener {
+                    ServerStore.media.remove(item)
+                    ServerStore.save(this@MainActivity)
+                    renderAll()
+                }
+            })
+            box.addView(btns)
+            mediaContainer.addView(box)
+        }
+    }
+
+    private fun showUserPermissionsDialog(item: MediaItem) {
+        val candidates = ServerStore.users.filter { !it.isAdmin }
+        if (candidates.isEmpty()) {
+            Toast.makeText(this, "أضف مستخدمين عاديين أولًا", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = candidates.map { it.username }.toTypedArray()
+        val checked = candidates.map { item.allowedUsers.contains(it.username) }.toBooleanArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("صلاحيات: ${item.title}")
+            .setMultiChoiceItems(names, checked) { _, which, isChecked ->
+                if (isChecked) item.allowedUsers.add(names[which]) else item.allowedUsers.remove(names[which])
+            }
+            .setPositiveButton("حفظ") { _, _ ->
+                item.publicAccess = false
+                ServerStore.save(this)
+                renderAll()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 
     private fun sendService(action: String) {
@@ -169,22 +418,60 @@ class MainActivity : AppCompatActivity() {
         } else {
             startService(i)
         }
-        tvStatus.postDelayed({ refresh() }, 500)
+        tvStatus.postDelayed({ renderAll() }, 500)
     }
 
-    private fun refresh() {
+    private fun currentUrl(): String {
         val eng = ServerService.engine
-        val running = eng?.isRunning() == true
-        val port = if (running) eng?.activePort ?: ServerStore.config.port else ServerStore.config.port
-        val err = eng?.lastError ?: ServerService.lastError
-        tvStatus.text = buildString {
-            append("الوضع: بث بيانات (TX Server)\n")
-            append("الحالة: ${if (running) "يعمل" else "متوقف"}\n")
-            append("الرابط: http://${ip()}:$port\n")
-            append("الجلسات: ${eng?.activeCount() ?: 0}/${ServerStore.config.maxUsers} | الملفات: ${ServerStore.media.size}")
-            if (!err.isNullOrBlank()) append("\nخطأ: $err")
+        val p = if (eng?.isRunning() == true) eng.activePort else ServerStore.config.port
+        return "http://${ip()}:$p"
+    }
+
+    private fun sectionTitle(text: String) = TextView(this).apply {
+        this.text = text
+        textSize = 16f
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(Color.parseColor("#38BDF8"))
+        setPadding(0, 0, 0, dp(8))
+    }
+
+    private fun cardBox(bgHex: String, strokeHex: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(14), dp(14), dp(14))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+        background = GradientDrawable().apply {
+            setColor(Color.parseColor(bgHex))
+            cornerRadius = dp(14).toFloat()
+            setStroke(dp(1), Color.parseColor(strokeHex))
         }
     }
+
+    private fun styledEditText(hintText: String, inputTypeFlag: Int) = EditText(this).apply {
+        hint = hintText
+        inputType = inputTypeFlag
+        setTextColor(Color.WHITE)
+        setHintTextColor(Color.parseColor("#7C8FA9"))
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = GradientDrawable().apply {
+            setColor(Color.parseColor("#08101E"))
+            cornerRadius = dp(10).toFloat()
+            setStroke(dp(1), Color.parseColor("#2A436E"))
+        }
+    }
+
+    private fun styledButton(label: String, bgHex: String) = Button(this).apply {
+        text = label
+        setTextColor(Color.WHITE)
+        textSize = 13f
+        background = GradientDrawable().apply {
+            setColor(Color.parseColor(bgHex))
+            cornerRadius = dp(10).toFloat()
+        }
+    }
+
+    private fun weightParams() = LinearLayout.LayoutParams(0, -2, 1f)
+    private fun spaceH(d: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(d), 1) }
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun ip(): String = runCatching {
         NetworkInterface.getNetworkInterfaces()?.toList()
