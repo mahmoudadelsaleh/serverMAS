@@ -20,10 +20,10 @@ data class MediaItem(
 )
 
 data class ServerConfig(
-    var port: Int = 8000,
+    var port: Int = 9999,
     var maxUsers: Int = 10,
     var allowGuest: Boolean = true,
     var requireAuth: Boolean = true,
-    var siteTitle: String = "MAS Local Server",
+    var siteTitle: String = "MAS Broadcast Server",
     var themeMode: ThemeMode = ThemeMode.PRO_SITE
 )
