@@ -21,6 +21,11 @@ data class MediaItem(
 
 data class ServerConfig(
     var port: Int = 9999,
+    var ftpPort: Int = 2121,
+    var rtspPort: Int = 8554,
+    var enableHttp: Boolean = true,
+    var enableFtp: Boolean = true,
+    var enableRtsp: Boolean = true,
     var maxUsers: Int = 10,
     var allowGuest: Boolean = true,
     var requireAuth: Boolean = true,
