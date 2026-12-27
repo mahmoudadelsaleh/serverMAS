@@ -234,9 +234,42 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
   border-radius:11px;padding:9px 13px;font-size:12.5px;cursor:pointer;text-decoration:none;font-family:inherit;font-weight:700}
 .ovbtn svg{width:14px;height:14px}
 .ovbtn.primary{background:linear-gradient(135deg,#0ea5e9,#2563eb);border-color:#38bdf8;color:#fff;box-shadow:0 12px 26px -18px rgba(56,189,248,.9)}
-.ovbody{flex:1;display:grid;place-items:center;overflow:hidden;padding:12px;touch-action:none;min-height:0}
-.ovbody video{width:100%;max-width:1080px;max-height:calc(100vh - 190px);border-radius:16px;background:#000;
-  box-shadow:0 40px 90px -50px #000;outline:none}
+.ovbody{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  overflow:hidden;padding:12px;touch-action:none;min-height:0}
+.ov.is-video .ovbody{flex:1 1 auto;justify-content:flex-start;overflow-y:auto;touch-action:auto}
+.ovbody video{width:100%;max-width:1080px;max-height:calc(100vh - 220px);border-radius:16px;background:#000;
+  box-shadow:0 40px 90px -50px #000;outline:none;display:block}
+.vplayer{width:100%;max-width:1080px}
+.vplayer video{border-radius:16px 16px 0 0}
+.vctrl{display:flex;align-items:center;gap:8px;padding:9px 11px;direction:ltr;
+  background:linear-gradient(180deg,#0d1728,#0a1220);border:1px solid #1f3352;border-top:0;
+  border-radius:0 0 16px 16px}
+.vbtn{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:36px;height:34px;padding:0 8px;
+  background:rgba(18,30,52,.95);border:1px solid #26405f;color:#e2ecff;border-radius:10px;cursor:pointer;font-family:inherit}
+.vbtn svg{width:15px;height:15px}
+.vbtn span{font-size:11px;font-weight:700}
+.vbtn:hover{background:#16233b}
+.vseek{flex:1;min-width:60px;height:4px;appearance:none;-webkit-appearance:none;background:#22375c;border-radius:99px;outline:none;direction:ltr}
+.vseek::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+  background:#38bdf8;border:2px solid #06101f;box-shadow:0 0 0 3px rgba(56,189,248,.18);cursor:pointer}
+.vseek::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#38bdf8;border:2px solid #06101f;cursor:pointer}
+.vtime{font-size:11px;color:#9fb2d4;font-variant-numeric:tabular-nums;direction:ltr;min-width:78px;text-align:center}
+.related{width:100%;max-width:1080px;margin-top:16px}
+.relhead{display:flex;align-items:center;gap:8px;font-size:12px;color:#9fb2d4;margin-bottom:9px}
+.relhead svg{width:15px;height:15px}
+.relitem{display:flex;align-items:center;gap:10px;width:100%;text-align:start;background:rgba(13,23,40,.9);
+  border:1px solid #1f3352;border-radius:13px;padding:9px 11px;margin-bottom:8px;color:#e8f2ff;font-family:inherit;cursor:pointer}
+.relitem:hover{border-color:#2f5480;background:rgba(18,30,52,.95)}
+.relglyph{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:0 0 auto;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}
+.relglyph svg{width:18px;height:18px}
+.relglyph.video{color:#38bdf8}.relglyph.image{color:#34d399}.relglyph.audio{color:#a78bfa}
+.relglyph.pdf{color:#fb7185}.relglyph.archive{color:#fbbf24}.relglyph.file{color:#93c5fd}
+.reltext{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.reltext b{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reltext i{font-style:normal;font-size:10.5px;color:#8ea6c8}
+.relgo{color:#38bdf8;flex:0 0 auto}
+.relgo svg{width:16px;height:16px}
 .skiprow{display:flex;gap:8px;justify-content:center;padding:12px 12px 18px;flex-wrap:wrap}
 .zoomwrap{position:relative;width:100%;height:100%;display:grid;place-items:center;overflow:hidden;touch-action:none}
 .zoomwrap img{max-width:100%;max-height:calc(100vh - 200px);transform-origin:center center;transition:transform .06s linear;user-select:none;-webkit-user-drag:none;border-radius:12px;box-shadow:0 40px 90px -50px #000}
@@ -246,7 +279,10 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
 @media(max-width:700px){
   .bar{padding:10px 13px;gap:7px}
   .chip.live{display:none}
-  .brandtext b{font-size:13.5px;max-width:52vw}
+  .brand{flex:1 1 100%;margin-inline-end:0}
+  .brandtext{flex:1;min-width:0}
+  .brandtext b{font-size:14px;max-width:none;white-space:normal;line-height:1.25;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .brandtext span{font-size:9.5px}
   main{padding:13px 12px 6px}
   .hero{padding:20px 18px;border-radius:20px}
@@ -275,7 +311,12 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
   .ovtitle{flex:1 1 100%;max-width:none;order:-1;font-size:13px}
   .ovbtn{padding:8px 12px;font-size:12px}
   .ovbody{padding:8px}
-  .ovbody video{max-height:calc(100vh - 220px);border-radius:12px}
+  .ovbody video{max-height:calc(100vh - 250px)}
+  .vplayer video{border-radius:12px 12px 0 0}
+  .vctrl{border-radius:0 0 12px 12px;gap:6px;padding:8px}
+  .vbtn{min-width:32px;height:32px;padding:0 6px}
+  .vbtn svg{width:14px;height:14px}
+  .vtime{min-width:70px;font-size:10.5px}
   .zoomwrap img{max-height:calc(100vh - 230px)}
   .skiprow{padding:10px 10px 16px}
 }
@@ -348,7 +389,10 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     fwd: '<svg viewBox="0 0 24 24" ' + S + '><path d="M13 6.4L18.6 12 13 17.6"/><path d="M18.4 12H8.6a4 4 0 0 0 0 8"/></svg>',
     plus: '<svg viewBox="0 0 24 24" ' + S + '><path d="M12 5.4v13.2M5.4 12h13.2"/></svg>',
     minus: '<svg viewBox="0 0 24 24" ' + S + '><path d="M5.4 12h13.2"/></svg>',
-    reset: '<svg viewBox="0 0 24 24" ' + S + '><path d="M4.6 12a7.4 7.4 0 1 0 2.4-5.4"/><path d="M4.2 4.6v4.4h4.4"/></svg>'
+    reset: '<svg viewBox="0 0 24 24" ' + S + '><path d="M4.6 12a7.4 7.4 0 1 0 2.4-5.4"/><path d="M4.2 4.6v4.4h4.4"/></svg>',
+    play_small: '<svg viewBox="0 0 24 24"><path d="M8 5.2l11 6.8-11 6.8z" fill="currentColor"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><rect x="6.6" y="5.2" width="3.6" height="13.6" rx="1.2" fill="currentColor"/><rect x="13.8" y="5.2" width="3.6" height="13.6" rx="1.2" fill="currentColor"/></svg>',
+    expand: '<svg viewBox="0 0 24 24" ' + S + '><path d="M9 4.4H4.4V9"/><path d="M15 4.4h4.6V9"/><path d="M15 19.6h4.6V15"/><path d="M9 19.6H4.4V15"/></svg>'
   };
   var mode = (location.pathname === "/f" || location.pathname.indexOf("/f/") === 0) ? "browse" : "site";
   var state = { items: [], cats: [], version: -1, q: "", cat: "" };
@@ -417,7 +461,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
       html = '<div class="empty">' + SVG.layers + '<b>مفيش ملفات لسه</b><span>افتح التطبيق على الموبايل وأضف أول ملف أو شارك مجلد.</span></div>';
     } else if (!visible.length){
       html = '<div class="empty">' + SVG.grid + '<b>مفيش نتائج</b><span>جرّب كلمة تانية أو اختار مادة تانية.</span></div>';
-    } else if (state.cat){
+    } else if (state.cat || mode === "browse"){
       html = '<div class="grid">' + visible.map(cardHtml).join("") + '</div>';
     } else {
       var order = [], groups = {};
@@ -474,7 +518,13 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     state.version = data.version;
     if (data.title){ el("brand").textContent = data.title; el("heroTitle").textContent = data.title; }
     renderStats(data);
-    if (mode === "browse") renderCrumbs(data); else renderChips();
+    if (mode === "browse"){
+      renderCrumbs(data);
+      var trail = (data.crumbs || []).map(function(c){ return c.name; }).join(" › ");
+      if (trail) el("heroSub").textContent = trail;
+    } else {
+      renderChips();
+    }
     render();
   }
 
@@ -502,6 +552,8 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     if (v) { try { v.pause(); } catch(e) {} }
     ovBody.innerHTML = "";
     ovExtra.innerHTML = "";
+    ov.classList.remove("is-video");
+    ov.classList.remove("is-image");
     ov.hidden = true;
     document.body.style.overflow = "";
     zoom = { s: 1, x: 0, y: 0, img: null, dragging: false, sx: 0, sy: 0, ox: 0, oy: 0 };
@@ -513,6 +565,8 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
   }
 
   function openImage(item){
+    ov.classList.add("is-image");
+    ov.classList.remove("is-video");
     ovTitle.textContent = item.title;
     ovDl.href = item.download;
     ovBody.innerHTML = '<div class="zoomwrap" id="zw"><img id="zi" src="' + item.url + '" alt="' + esc(item.title) + '"><div class="zoomhint">اضغط مرتين للتكبير · اسحب للتنقل</div></div>';
@@ -571,21 +625,87 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     wrap.addEventListener("touchend", function(e){ if (e.touches.length < 2) pinch.active = false; });
   }
 
+  function fmtTime(sec){
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    var m = Math.floor(sec / 60), rest = Math.floor(sec % 60);
+    return m + ":" + (rest < 10 ? "0" : "") + rest;
+  }
+
+  function relatedHtml(current){
+    var others = state.items.filter(function(i){
+      return i.kind !== "folder" && i.id !== current.id && i.category === current.category;
+    }).slice(0, 6);
+    if (!others.length) return "";
+    return '<div class="related">' +
+      '<div class="relhead">' + SVG.layers + 'باقي ملفات ' + esc(current.category) + '</div>' +
+      others.map(function(i){
+        return '<button class="relitem" type="button" data-rel="' + i.id + '">' +
+          '<span class="relglyph ' + (SVG[i.kind] ? i.kind : "file") + '">' + (SVG[i.kind] || SVG.file) + '</span>' +
+          '<span class="reltext"><b>' + esc(i.title) + '</b><i>' + esc(i.kindLabel) + ' · ' + esc(i.size) + '</i></span>' +
+          '<span class="relgo">' + SVG.play_small + '</span></button>';
+      }).join("") +
+      '</div>';
+  }
+
   function openVideo(item){
     ovTitle.textContent = item.title;
     ovDl.href = item.download;
-    ovBody.innerHTML = '<video id="v" controls autoplay playsinline preload="metadata" src="' + item.url + '"></video>';
-    ovExtra.innerHTML =
-      '<button class="ovbtn" type="button" id="back10">' + SVG.back + '<span>١٠ ثواني</span></button>' +
-      '<button class="ovbtn" type="button" id="fwd10">' + SVG.fwd + '<span>١٠ ثواني</span></button>';
+    ov.classList.add("is-video");
+    ov.classList.remove("is-image");
+    ovBody.innerHTML =
+      '<div class="vplayer">' +
+        '<video id="v" playsinline preload="metadata" src="' + item.url + '"></video>' +
+        '<div class="vctrl">' +
+          '<button class="vbtn" id="pp" type="button">' + SVG.pause + '</button>' +
+          '<button class="vbtn" id="back10" type="button">' + SVG.back + '<span>١٠</span></button>' +
+          '<button class="vbtn" id="fwd10" type="button">' + SVG.fwd + '<span>١٠</span></button>' +
+          '<input class="vseek" id="seek" type="range" min="0" max="1000" value="0" step="1">' +
+          '<span class="vtime" id="time">0:00 / 0:00</span>' +
+          '<button class="vbtn" id="fs" type="button">' + SVG.expand + '</button>' +
+        '</div>' +
+      '</div>' + relatedHtml(item);
+    ovExtra.innerHTML = "";
     ov.hidden = false;
     document.body.style.overflow = "hidden";
-    var v = el("v");
+
+    var v = el("v"), pp = el("pp"), seek = el("seek"), time = el("time");
+    function paintPlay(){
+      pp.innerHTML = v.paused ? SVG.play_small : SVG.pause;
+    }
+    pp.addEventListener("click", function(){
+      if (v.paused) { v.play().catch(function(){}); } else { v.pause(); }
+    });
+    v.addEventListener("play", paintPlay);
+    v.addEventListener("pause", paintPlay);
+    v.addEventListener("loadedmetadata", function(){ time.textContent = "0:00 / " + fmtTime(v.duration); });
+    v.addEventListener("timeupdate", function(){
+      if (v.duration > 0) seek.value = String(Math.round((v.currentTime / v.duration) * 1000));
+      time.textContent = fmtTime(v.currentTime) + " / " + fmtTime(v.duration);
+    });
+    seek.addEventListener("input", function(){
+      if (v.duration > 0) v.currentTime = (Number(seek.value) / 1000) * v.duration;
+    });
+    el("back10").addEventListener("click", function(){ v.currentTime = Math.max(0, v.currentTime - 10); });
+    el("fwd10").addEventListener("click", function(){ v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 10); });
+    el("fs").addEventListener("click", function(){
+      var box = ovBody.querySelector(".vplayer");
+      if (document.fullscreenElement) { document.exitFullscreen(); }
+      else if (box && box.requestFullscreen) { box.requestFullscreen(); }
+    });
+    v.addEventListener("click", function(){ if (v.paused) v.play().catch(function(){}); else v.pause(); });
     v.addEventListener("error", function(){
       ovBody.innerHTML = '<div class="empty">' + SVG.video + '<b>المتصفح مش قادر يشغّل الصيغة دي</b><span>نزّل الملف وشغّله على الموبايل.</span></div>';
     });
-    el("back10").addEventListener("click", function(){ try { v.currentTime = Math.max(0, v.currentTime - 10); } catch(e) {} });
-    el("fwd10").addEventListener("click", function(){ try { v.currentTime = v.currentTime + 10; } catch(e) {} });
+    Array.prototype.forEach.call(ovBody.querySelectorAll("[data-rel]"), function(node){
+      node.addEventListener("click", function(){
+        var id = node.getAttribute("data-rel");
+        for (var i = 0; i < state.items.length; i++){
+          if (state.items[i].id === id) { openViewer(state.items[i]); return; }
+        }
+      });
+    });
+    v.play().catch(function(){});
+    paintPlay();
   }
 
   function openViewer(item){
