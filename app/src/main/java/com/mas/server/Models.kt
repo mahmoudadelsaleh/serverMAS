@@ -1,12 +1,20 @@
 package com.mas.server
 
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
 enum class ThemeMode(val labelAr: String) {
     HOTSPOT("هوت سبوت"),
     MAGAZINE("مجلة"),
     PRO_SITE("موقع احترافي")
 }
 
-data class UserAccount(val username: String, val password: String, val isAdmin: Boolean = false)
+data class UserAccount(
+    val username: String,
+    val password: String,
+    val isAdmin: Boolean = false
+)
 
 data class MediaItem(
     val id: String,
@@ -15,20 +23,154 @@ data class MediaItem(
     val mimeType: String,
     val uriString: String,
     val sizeBytes: Long,
-    val publicAccess: Boolean,
-    val allowedUsers: MutableSet<String> = mutableSetOf()
-)
+    val addedAt: Long,
+    val category: String = DEFAULT_CATEGORY,
+    val publicAccess: Boolean = false,
+    val allowedUsers: Set<String> = emptySet(),
+    val isFolder: Boolean = false,
+    /** Display names the teacher approved for entries inside a shared folder. */
+    val entryNames: Map<String, String> = emptyMap()
+) {
+    companion object {
+        const val DEFAULT_CATEGORY = "عام"
+    }
+}
 
 data class ServerConfig(
     var port: Int = 9999,
-    var ftpPort: Int = 2121,
-    var rtspPort: Int = 8554,
-    var enableHttp: Boolean = true,
-    var enableFtp: Boolean = true,
-    var enableRtsp: Boolean = true,
+    var siteTitle: String = "Mahmoud Library Sharing",
+    var themeMode: ThemeMode = ThemeMode.PRO_SITE,
     var maxUsers: Int = 10,
     var allowGuest: Boolean = true,
     var requireAuth: Boolean = true,
-    var siteTitle: String = "MAS Broadcast Server",
-    var themeMode: ThemeMode = ThemeMode.PRO_SITE
+    var preferredIp: String = ""
 )
+
+/** One device that has talked to the server in the last few seconds. */
+data class ClientInfo(
+    val key: String,
+    val address: String,
+    val userAgent: String,
+    val username: String,
+    val isAdmin: Boolean,
+    val connectedAt: Long,
+    val lastSeen: Long,
+    val lastPath: String
+)
+
+object Fmt {
+
+    private val dateFormat = SimpleDateFormat("d MMMM yyyy", Locale("ar", "EG"))
+
+    fun size(bytes: Long): String {
+        if (bytes <= 0L) return "—"
+        val kb = 1024.0
+        return when {
+            bytes < kb -> "$bytes بايت"
+            bytes < kb * kb -> String.format(Locale.US, "%.0f كيلوبايت", bytes / kb)
+            bytes < kb * kb * kb -> String.format(Locale.US, "%.1f ميجابايت", bytes / (kb * kb))
+            else -> String.format(Locale.US, "%.2f جيجابايت", bytes / (kb * kb * kb))
+        }
+    }
+
+    fun date(millis: Long): String {
+        if (millis <= 0L) return "—"
+        return synchronized(dateFormat) { dateFormat.format(Date(millis)) }
+    }
+
+    fun ago(millis: Long): String {
+        val seconds = ((System.currentTimeMillis() - millis) / 1000L).coerceAtLeast(0L)
+        return when {
+            seconds < 60 -> "الآن"
+            seconds < 3600 -> "${seconds / 60} د"
+            else -> "${seconds / 3600} س"
+        }
+    }
+
+    /** Human label for the media kind, used by the phone screen and the web page. */
+    fun kindLabel(mime: String, fileName: String): String {
+        val m = mime.lowercase(Locale.US)
+        val name = fileName.lowercase(Locale.US)
+        return when {
+            m == "inode/directory" -> "مجلد"
+            m.startsWith("image/") -> "صورة"
+            m.startsWith("video/") -> "فيديو"
+            m.startsWith("audio/") -> "صوت"
+            m == "application/pdf" || name.endsWith(".pdf") -> "PDF"
+            name.endsWith(".zip") || name.endsWith(".rar") || name.endsWith(".7z") -> "أرشيف"
+            name.endsWith(".doc") || name.endsWith(".docx") -> "Word"
+            name.endsWith(".xls") || name.endsWith(".xlsx") -> "Excel"
+            name.endsWith(".ppt") || name.endsWith(".pptx") -> "PowerPoint"
+            else -> "ملف"
+        }
+    }
+
+    /** Download name built from the teacher's own title, never from the device file name. */
+    fun downloadName(title: String, realFileName: String): String {
+        val clean = title.trim().ifBlank { "ملف" }
+        val ext = realFileName.substringAfterLast('.', "")
+        if (ext.isEmpty()) return clean
+        val suffix = "." + ext
+        return if (clean.lowercase().endsWith(suffix.lowercase())) clean else clean + suffix
+    }
+
+    fun kindKey(mime: String, fileName: String): String {
+        val m = mime.lowercase(Locale.US)
+        val name = fileName.lowercase(Locale.US)
+        return when {
+            m == "inode/directory" -> "folder"
+            m.startsWith("image/") -> "image"
+            m.startsWith("video/") -> "video"
+            m.startsWith("audio/") -> "audio"
+            m == "application/pdf" || name.endsWith(".pdf") -> "pdf"
+            name.endsWith(".zip") || name.endsWith(".rar") || name.endsWith(".7z") -> "archive"
+            else -> "file"
+        }
+    }
+
+    /** Content type to send to the browser: the stored one when it is usable, else guessed from the name. */
+    fun mimeFor(mime: String, fileName: String): String {
+        val m = mime.trim().lowercase(Locale.US)
+        if (m.isNotEmpty() && m.contains("/") && m != "application/octet-stream" && m != "binary/octet-stream") {
+            return when (m) {
+                "application/mp4" -> "video/mp4"
+                "application/x-m4a" -> "audio/mp4"
+                "application/mp3", "audio/mp3" -> "audio/mpeg"
+                "application/ogg" -> "audio/ogg"
+                else -> m
+            }
+        }
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
+        return when (ext) {
+            "mp4", "m4v" -> "video/mp4"
+            "webm" -> "video/webm"
+            "mkv" -> "video/x-matroska"
+            "mov" -> "video/quicktime"
+            "3gp" -> "video/3gpp"
+            "mp3" -> "audio/mpeg"
+            "m4a", "aac" -> "audio/mp4"
+            "wav" -> "audio/wav"
+            "ogg", "oga" -> "audio/ogg"
+            "opus" -> "audio/opus"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "svg" -> "image/svg+xml"
+            "pdf" -> "application/pdf"
+            "txt" -> "text/plain; charset=utf-8"
+            "csv" -> "text/csv; charset=utf-8"
+            "json" -> "application/json; charset=utf-8"
+            "zip" -> "application/zip"
+            "rar" -> "application/vnd.rar"
+            "7z" -> "application/x-7z-compressed"
+            "doc" -> "application/msword"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "xls" -> "application/vnd.ms-excel"
+            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            "ppt" -> "application/vnd.ms-powerpoint"
+            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            else -> "application/octet-stream"
+        }
+    }
+}

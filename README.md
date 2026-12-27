@@ -1,0 +1,64 @@
+# Mahmoud Library Sharing (MAS Server)
+
+An Android app that turns the phone into a small library server on the local network.
+Add files or share whole folders from internal storage or the SD card, and students on
+the same Wi-Fi or hotspot open `http://<phone-ip>:9999` to watch, view and download them.
+Nothing is copied: files are served from where they already live.
+
+## What it does
+
+- **Library**: add single files, or share a folder tree through the system picker (SAF).
+  The share keeps its read grant across restarts, so the folder stays available.
+- **Website**: Arabic RTL site, phone first, grouped by subject, with search, file type,
+  size and date, an in-page video player, an image viewer with zoom, and a download
+  button for every file.
+- **Live**: the phone screen shows who is connected right now, and the site updates by
+  itself when the library changes.
+- **Accounts**: users with passwords, admin and normal roles, per-file access, a maximum
+  number of visitors, and a way to remove someone from the phone.
+- **Privacy**: visitors never see a real path, a real file name, a shared folder's real
+  name or the SAF tree. Files are addressed by opaque ids, and the site shows only the
+  names the teacher approved. Real renaming through SAF is available separately.
+- **QR**: a real QR code (ZXing, with error correction) that any scanner can read.
+
+## Stack
+
+Kotlin, one module, no Compose and no XML layouts. A small hand-written HTTP server on a
+`ServerSocket` with Range support, `org.json` for persistence in `filesDir/store.json`,
+ZXing for QR codes. Built by GitHub Actions on every push (`Build MAS Server APK`).
+
+## Layout
+
+```
+app/src/main/java/com/mas/server/
+  MainActivity.kt   phone screen: status, connected visitors, library, accounts, settings
+  Ui.kt             view helpers and a diffing list so refreshes do not rebuild rows
+  ServerService.kt  foreground service that keeps the server alive
+  HttpServer.kt     routes, sessions, access checks, Range streaming
+  Portal.kt         the website (HTML, CSS, JS, JSON endpoints)
+  Store.kt          durable JSON store for config, users, shares
+  Models.kt         data classes and formatting
+  Documents.kt      SAF folder reading and renaming
+  Tokens.kt         opaque ids for entries inside a shared folder
+  Net.kt            picks the real local address (Wi-Fi or hotspot, not cellular)
+  Qr.kt             QR bitmaps
+```
+
+## Endpoints
+
+| Route | Purpose |
+| --- | --- |
+| `GET /` | the site (login page when a session is required) |
+| `POST /login`, `GET /guest`, `GET /logout` | sessions |
+| `GET /api/site` | the library the visitor may see |
+| `GET /api/browse?s=&t=` | one folder inside a shared tree |
+| `GET /api/version` | polled by the page so it updates by itself |
+| `GET /media/{id}` | a file, with Range support and `?dl=1` to download |
+| `GET /d?s=&t=` | a file inside a shared folder |
+
+HTTP only. FTP and RTSP were removed: they were stubs that did nothing.
+
+## Build
+
+Open in Android Studio, or push and take the debug APK from the Actions run.
+The app needs Android 7.0 (API 24) or newer.
