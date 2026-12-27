@@ -47,10 +47,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mediaContainer: LinearLayout
     private lateinit var mediaEmpty: TextView
     private lateinit var usersContainer: LinearLayout
+    private lateinit var sectionsContainer: LinearLayout
 
     private lateinit var clientRows: Ui.Rows<ClientInfo>
     private lateinit var mediaRows: Ui.Rows<MediaItem>
     private lateinit var userRows: Ui.Rows<UserAccount>
+    private lateinit var sectionRows: Ui.Rows<String>
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastCategory: String = MediaItem.DEFAULT_CATEGORY
@@ -114,6 +116,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(buildStatusCard())
         root.addView(buildClientsCard())
         root.addView(buildLibraryCard())
+        root.addView(buildSectionsCard())
         root.addView(buildAccountsCard())
         root.addView(buildSettingsCard())
 
@@ -157,7 +160,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor(Ui.ACCENT))
         })
         column.addView(TextView(this).apply {
-            text = "موقع على شبكة الموبايل · مشاركة مباشرة"
+            text = "مكتبة ملفاتك على شبكة الموبايل"
             textSize = 12.5f
             setTextColor(Color.parseColor(Ui.MUTED))
         })
@@ -439,9 +442,92 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun accessText(item: MediaItem): String = when {
-        item.publicAccess -> "المادة: " + item.category + " · متاح للجميع (حتى الزائر)"
-        item.allowedUsers.isEmpty() -> "المادة: " + item.category + " · خاص بالأدمن فقط"
-        else -> "المادة: " + item.category + " · متاح لـ " + item.allowedUsers.joinToString("، ")
+        item.publicAccess -> "القسم: " + Fmt.sectionOf(item) + " · متاح للجميع (حتى الزائر)"
+        item.allowedUsers.isEmpty() -> "القسم: " + Fmt.sectionOf(item) + " · خاص بالأدمن فقط"
+        else -> "القسم: " + Fmt.sectionOf(item) + " · متاح لـ " + item.allowedUsers.joinToString("، ")
+    }
+
+    private fun buildSectionsCard(): View {
+        val card = Ui.card(this)
+        card.addView(Ui.sectionTitle(this, "الأقسام"))
+        card.addView(Ui.label(this, "أي ملف من غير قسم بيتجمع لوحده حسب النوع. من هنا تغيّر الاسم أو ترتّب الأقسام.", 11.5f))
+        sectionsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        card.addView(sectionsContainer)
+        sectionRows = Ui.Rows(
+            sectionsContainer,
+            { it },
+            { buildSectionRow() },
+            { view, name -> bindSectionRow(view, name) }
+        )
+        return card
+    }
+
+    private fun buildSectionRow(): View {
+        val row = Ui.rowBox(this)
+        row.addView(TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            tag = "name"
+        }, Ui.weight())
+        row.addView(Ui.button(this, "▲", Ui.SLATE).apply {
+            textSize = 11f
+            tag = "up"
+        })
+        row.addView(Ui.gap(this, 4))
+        row.addView(Ui.button(this, "▼", Ui.SLATE).apply {
+            textSize = 11f
+            tag = "down"
+        })
+        row.addView(Ui.gap(this, 4))
+        row.addView(Ui.button(this, "تعديل", "#1E40AF").apply {
+            textSize = 11f
+            tag = "edit"
+        })
+        return row
+    }
+
+    private fun bindSectionRow(view: View, name: String) {
+        val row = view as LinearLayout
+        (row.getChildAt(0) as TextView).text = name
+        (row.getChildAt(1) as TextView).setOnClickListener {
+            Store.moveSection(name, -1)
+            refreshSections()
+        }
+        (row.getChildAt(3) as TextView).setOnClickListener {
+            Store.moveSection(name, 1)
+            refreshSections()
+        }
+        (row.getChildAt(5) as TextView).setOnClickListener { renameSectionDialog(name) }
+    }
+
+    private fun renameSectionDialog(name: String) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), 0)
+        }
+        val field = Ui.field(this, "اسم القسم", InputType.TYPE_CLASS_TEXT).apply { setText(name) }
+        box.addView(field)
+        box.addView(Ui.label(this, "الاسم بيتغير لكل الملفات اللي في القسم ده.", 11.5f).apply {
+            setPadding(0, dp(10), 0, 0)
+        })
+        AlertDialog.Builder(this)
+            .setTitle("تعديل القسم")
+            .setView(box)
+            .setPositiveButton("حفظ") { _, _ ->
+                val newName = field.text.toString().trim()
+                if (newName.isEmpty()) {
+                    toast("اكتب اسم القسم")
+                    return@setPositiveButton
+                }
+                Store.renameSection(name, newName)
+                refreshMedia()
+                toast("تم تغيير الاسم")
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 
     private fun buildAccountsCard(): View {
@@ -642,6 +728,11 @@ class MainActivity : AppCompatActivity() {
         val items = Store.media()
         mediaEmpty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         mediaRows.set(items)
+        refreshSections()
+    }
+
+    private fun refreshSections() {
+        sectionRows.set(Store.sections())
     }
 
     private fun refreshUsers() {
@@ -785,7 +876,7 @@ class MainActivity : AppCompatActivity() {
         val titleField = Ui.field(this, "الاسم في الموقع", InputType.TYPE_CLASS_TEXT).apply {
             setText(fileName.substringBeforeLast('.').ifBlank { fileName })
         }
-        val categoryField = Ui.field(this, "المادة أو التصنيف", InputType.TYPE_CLASS_TEXT).apply {
+        val categoryField = Ui.field(this, "القسم (اختياري)", InputType.TYPE_CLASS_TEXT).apply {
             setText(lastCategory)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
         }
@@ -828,7 +919,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(20), dp(10), dp(20), 0)
         }
         val titleField = Ui.field(this, "الاسم في الموقع", InputType.TYPE_CLASS_TEXT).apply { setText(item.title) }
-        val categoryField = Ui.field(this, "المادة أو التصنيف", InputType.TYPE_CLASS_TEXT).apply {
+        val categoryField = Ui.field(this, "القسم (اختياري)", InputType.TYPE_CLASS_TEXT).apply {
             setText(item.category)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
         }
@@ -925,7 +1016,7 @@ class MainActivity : AppCompatActivity() {
         val nameField = Ui.field(this, "الاسم اللي هيظهر للطلبة", InputType.TYPE_CLASS_TEXT).apply {
             setText(fallbackName)
         }
-        val categoryField = Ui.field(this, "المادة أو التصنيف", InputType.TYPE_CLASS_TEXT).apply {
+        val categoryField = Ui.field(this, "القسم (اختياري)", InputType.TYPE_CLASS_TEXT).apply {
             setText(lastCategory)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
         }

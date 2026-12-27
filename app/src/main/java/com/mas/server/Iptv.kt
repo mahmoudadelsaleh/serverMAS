@@ -34,9 +34,12 @@ object Iptv {
     }
 
     fun categoriesOf(items: List<MediaItem>): List<String> {
-        val names = LinkedHashSet<String>()
-        items.forEach { names.add(it.category.ifBlank { MediaItem.DEFAULT_CATEGORY }) }
-        return names.sorted()
+        val used = LinkedHashSet<String>()
+        items.forEach { used.add(Fmt.sectionOf(it)) }
+        val ordered = ArrayList<String>()
+        Store.sections().forEach { name -> if (used.contains(name)) ordered.add(name) }
+        used.filter { !ordered.contains(it) }.sorted().forEach { ordered.add(it) }
+        return ordered
     }
 
     fun categoryId(name: String, categories: List<String>): String =
@@ -50,7 +53,7 @@ object Iptv {
         val categories = categoriesOf(items)
         items.forEach { item ->
             val title = item.title.replace("\n", " ").trim()
-            val category = item.category.ifBlank { MediaItem.DEFAULT_CATEGORY }
+            val category = Fmt.sectionOf(item)
             builder.append("#EXTINF:-1 tvg-id=\"")
                 .append(streamIdOf(item))
                 .append("\" tvg-name=\"")
@@ -123,7 +126,7 @@ object Iptv {
         val categories = categoriesOf(items)
         val array = JSONArray()
         items.forEachIndexed { index, item ->
-            val category = item.category.ifBlank { MediaItem.DEFAULT_CATEGORY }
+            val category = Fmt.sectionOf(item)
             val url = playUrl(host, user, item)
             array.put(
                 JSONObject()

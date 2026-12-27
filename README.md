@@ -9,9 +9,11 @@ Nothing is copied: files are served from where they already live.
 
 - **Library**: add single files, or share a folder tree through the system picker (SAF).
   The share keeps its read grant across restarts, so the folder stays available.
-- **Website**: Arabic RTL site, phone first, grouped by subject, with search, file type,
+- **Website**: Arabic RTL site, phone first, grouped into sections, with search, file type,
   size and date, an in-page video player, an image viewer with zoom, and a download
-  button for every file.
+  button for every file. Sections are whatever he names; files with no section group
+  themselves by type (برامج، صور، فيديوهات، مستندات، ملفات أخرى) and sections can be
+  renamed and reordered from the phone.
 - **Live**: the phone screen shows who is connected right now, and the site updates by
   itself when the library changes.
 - **Accounts**: users with passwords, admin and normal roles, per-file access, a maximum
@@ -22,7 +24,8 @@ Nothing is copied: files are served from where they already live.
 - **QR**: a real QR code (ZXing, with error correction) that any scanner can read.
 - **IPTV**: an M3U playlist and Xtream Codes endpoints, so the videos open in TiviMate,
   IPTV Smarters or a browser. Auth is username and password as query parameters or HTTP
-  Basic, and a playlist only contains what that account may see.
+  Basic, and a playlist only contains what that account may see. Group titles are his own
+  section names, so an IPTV app shows the library the way he arranged it.
 
 ## Stack
 

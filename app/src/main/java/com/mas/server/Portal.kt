@@ -53,7 +53,7 @@ input:focus{outline:2px solid #38bdf8;border-color:#38bdf8}
   <div class="card">
     <div class="brand">
       <div class="logo">$PRISM</div>
-      <div><h1>${esc(cfg.siteTitle)}</h1><p class="sub">مكتبة الحصص والملفات</p></div>
+      <div><h1>${esc(cfg.siteTitle)}</h1><p class="sub">مكتبة ملفاتك على الشبكة</p></div>
     </div>
     $err
     <form method="post" action="/login">
@@ -329,7 +329,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
       <div class="logo">$PRISM</div>
       <div class="brandtext">
         <b id="brand">${esc(cfg.siteTitle)}</b>
-        <span>مكتبة الحصص والملفات</span>
+        <span>مكتبة ملفاتك على الشبكة</span>
       </div>
     </div>
     <span class="chip live"><span class="dot"></span>مباشر</span>
@@ -342,14 +342,14 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
   <section class="hero">
     <div class="eyebrow"><span class="dot"></span>شغّال على شبكتك المحلية</div>
     <h1 id="heroTitle">${esc(cfg.siteTitle)}</h1>
-    <p id="heroSub">حصصك وملفاتك جاهزة للعرض والتحميل من أي موبايل على نفس الشبكة، من غير إنترنت.</p>
+    <p id="heroSub">ملفاتك جاهزة للعرض والتحميل من أي موبايل على نفس الشبكة، من غير إنترنت.</p>
     <div class="stats" id="stats"></div>
     $PRISM_LARGE
   </section>
   <div class="tools">
     <div class="searchwrap">
       $ICON_SEARCH
-      <input class="search" id="q" type="search" placeholder="ابحث باسم الملف أو المادة...">
+      <input class="search" id="q" type="search" placeholder="ابحث باسم الملف أو القسم...">
     </div>
   </div>
   <div class="chips" id="chips"></div>
@@ -460,7 +460,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     if (!state.items.length){
       html = '<div class="empty">' + SVG.layers + '<b>مفيش ملفات لسه</b><span>افتح التطبيق على الموبايل وأضف أول ملف أو شارك مجلد.</span></div>';
     } else if (!visible.length){
-      html = '<div class="empty">' + SVG.grid + '<b>مفيش نتائج</b><span>جرّب كلمة تانية أو اختار مادة تانية.</span></div>';
+      html = '<div class="empty">' + SVG.grid + '<b>مفيش نتائج</b><span>جرّب كلمة تانية أو اختار قسم تاني.</span></div>';
     } else if (state.cat || mode === "browse"){
       html = '<div class="grid">' + visible.map(cardHtml).join("") + '</div>';
     } else {
@@ -507,7 +507,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     }
     el("stats").innerHTML =
       '<span class="stat">' + SVG.file + '<b>' + state.items.length + '</b> ملف</span>' +
-      '<span class="stat">' + SVG.tag + '<b>' + state.cats.length + '</b> مادة</span>' +
+      '<span class="stat">' + SVG.tag + '<b>' + state.cats.length + '</b> قسم</span>' +
       '<span class="stat">' + SVG.size + esc(data.totalSize) + '</span>' +
       '<span class="stat">' + SVG.layers + esc(data.themeLabel) + '</span>';
   }
@@ -728,11 +728,14 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     }
 
     fun siteJson(cfg: ServerConfig, user: String, isAdmin: Boolean, items: List<MediaItem>): String {
-        val categories = LinkedHashMap<String, Int>()
+        val counts = LinkedHashMap<String, Int>()
         items.forEach { item ->
-            val name = item.category.ifBlank { MediaItem.DEFAULT_CATEGORY }
-            categories[name] = (categories[name] ?: 0) + 1
+            val name = Fmt.sectionOf(item)
+            counts[name] = (counts[name] ?: 0) + 1
         }
+        val categories = LinkedHashMap<String, Int>()
+        Store.sections().forEach { name -> if (counts.containsKey(name)) categories[name] = counts.getValue(name) }
+        counts.filterKeys { !categories.containsKey(it) }.forEach { (name, count) -> categories[name] = count }
         var totalSize = 0L
         items.forEach { if (it.sizeBytes > 0) totalSize += it.sizeBytes }
         val root = JSONObject()
@@ -755,7 +758,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
                 JSONObject()
                     .put("id", item.id)
                     .put("title", item.title)
-                    .put("category", item.category.ifBlank { MediaItem.DEFAULT_CATEGORY })
+                    .put("category", Fmt.sectionOf(item))
                     .put("kind", if (folder) "folder" else Fmt.kindKey(item.mimeType, item.fileName))
                     .put("kindLabel", if (folder) "مجلد" else Fmt.kindLabel(item.mimeType, item.fileName))
                     .put("size", if (folder) "" else Fmt.size(item.sizeBytes))
@@ -811,7 +814,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
                 JSONObject()
                     .put("id", entry.token)
                     .put("title", entry.name)
-                    .put("category", share.category)
+                    .put("category", Fmt.sectionOf(share))
                     .put("kind", if (entry.isDir) "folder" else Fmt.kindKey(entry.mime, entry.name))
                     .put("kindLabel", if (entry.isDir) "مجلد" else Fmt.kindLabel(entry.mime, entry.name))
                     .put("size", if (entry.isDir) "" else Fmt.size(entry.size))

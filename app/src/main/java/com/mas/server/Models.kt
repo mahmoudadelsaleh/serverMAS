@@ -32,7 +32,8 @@ data class MediaItem(
     val entryNames: Map<String, String> = emptyMap()
 ) {
     companion object {
-        const val DEFAULT_CATEGORY = "عام"
+        /** Empty means "let the app group it by file type". */
+        const val DEFAULT_CATEGORY = ""
     }
 }
 
@@ -105,7 +106,34 @@ object Fmt {
         }
     }
 
-    /** Download name built from the teacher's own title, never from the device file name. */
+    /** The section a file belongs to: the one the owner named, or the type group. */
+    fun sectionOf(item: MediaItem): String {
+        if (item.category.isNotBlank()) return item.category.trim()
+        return autoSection(item.mimeType, item.fileName)
+    }
+
+    /** Automatic grouping for anything the owner did not put in a section of his own. */
+    fun autoSection(mime: String, fileName: String): String {
+        val m = mime.lowercase(Locale.US)
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
+        return when {
+            m.startsWith("image/") -> "صور"
+            m.startsWith("video/") -> "فيديوهات"
+            ext in PROGRAMS -> "برامج"
+            ext in DOCUMENTS || m == "application/pdf" || m.startsWith("text/") -> "مستندات"
+            else -> "ملفات أخرى"
+        }
+    }
+
+    private val PROGRAMS = setOf(
+        "apk", "xapk", "exe", "msi", "dmg", "deb", "rpm", "appimage", "ipa",
+        "zip", "rar", "7z", "iso", "tar", "gz", "xz", "bin"
+    )
+    private val DOCUMENTS = setOf(
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "md", "rtf", "epub"
+    )
+
+    /** Download name built from the owner's own title, never from the device file name. */
     fun downloadName(title: String, realFileName: String): String {
         val clean = title.trim().ifBlank { "ملف" }
         val ext = realFileName.substringAfterLast('.', "")

@@ -26,6 +26,7 @@ object Store {
     private var cfg = ServerConfig(siteTitle = "Mahmoud Library Sharing")
     private val userList = ArrayList<UserAccount>()
     private val mediaList = ArrayList<MediaItem>()
+    private val sectionOrder = ArrayList<String>()
     private var secretKey: ByteArray? = null
 
     /** Bumped on every change so the web page can poll for updates. */
@@ -133,11 +134,55 @@ object Store {
         }
     }
 
-    fun categories(): List<String> = synchronized(lock) {
-        val seen = LinkedHashSet<String>()
-        seen.add(MediaItem.DEFAULT_CATEGORY)
-        mediaList.forEach { seen.add(it.category.ifBlank { MediaItem.DEFAULT_CATEGORY }) }
-        seen.toList()
+    /** Every section currently in use, in the order the owner arranged. */
+    fun sections(): List<String> = synchronized(lock) { sectionsLocked() }
+
+    private fun sectionsLocked(): List<String> {
+        val used = LinkedHashSet<String>()
+        mediaList.forEach { used.add(Fmt.sectionOf(it)) }
+        val ordered = ArrayList<String>()
+        sectionOrder.forEach { name -> if (used.contains(name) && !ordered.contains(name)) ordered.add(name) }
+        used.filter { !ordered.contains(it) }.sorted().forEach { ordered.add(it) }
+        return ordered
+    }
+
+    fun sectionOrder(): List<String> = synchronized(lock) { sectionOrder.toList() }
+
+    fun setSectionOrder(names: List<String>) {
+        synchronized(lock) {
+            sectionOrder.clear()
+            sectionOrder.addAll(names.distinct())
+            bumpAndSave()
+        }
+    }
+
+    /** Renames a section for every file in it, including files that were grouped by type. */
+    fun renameSection(from: String, to: String) {
+        val target = to.trim()
+        if (target.isEmpty() || from == target) return
+        synchronized(lock) {
+            mediaList.replaceAll { item ->
+                if (Fmt.sectionOf(item) == from) item.copy(category = target) else item
+            }
+            val index = sectionOrder.indexOf(from)
+            if (index >= 0) sectionOrder[index] = target
+            bumpAndSave()
+        }
+    }
+
+    fun moveSection(from: String, delta: Int) {
+        synchronized(lock) {
+            val order = sectionsLocked().toMutableList()
+            val index = order.indexOf(from)
+            if (index < 0) return
+            val target = (index + delta).coerceIn(0, order.size - 1)
+            if (target == index) return
+            order.removeAt(index)
+            order.add(target, from)
+            sectionOrder.clear()
+            sectionOrder.addAll(order)
+            bumpAndSave()
+        }
     }
 
     fun allUsers(): List<String> = synchronized(lock) { userList.map { it.username } }
@@ -197,6 +242,13 @@ object Store {
                 val name = o.optString("username", "").trim()
                 if (name.isEmpty()) continue
                 userList.add(UserAccount(name, o.optString("password", ""), o.optBoolean("isAdmin", false)))
+            }
+        }
+        sectionOrder.clear()
+        root.optJSONArray("sections")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val name = arr.optString(i, "").trim()
+                if (name.isNotEmpty()) sectionOrder.add(name)
             }
         }
         mediaList.clear()
@@ -285,6 +337,9 @@ object Store {
                 )
             }
             root.put("media", media)
+            val sections = JSONArray()
+            sectionOrder.forEach { sections.put(it) }
+            root.put("sections", sections)
             secretKey?.let { root.put("secret", Base64.encodeToString(it, Base64.NO_WRAP)) }
 
             val tmp = File(target.parentFile, target.name + ".tmp")
