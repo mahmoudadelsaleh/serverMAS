@@ -20,6 +20,9 @@ Nothing is copied: files are served from where they already live.
   name or the SAF tree. Files are addressed by opaque ids, and the site shows only the
   names the teacher approved. Real renaming through SAF is available separately.
 - **QR**: a real QR code (ZXing, with error correction) that any scanner can read.
+- **IPTV**: an M3U playlist and Xtream Codes endpoints, so the videos open in TiviMate,
+  IPTV Smarters or a browser. Auth is username and password as query parameters or HTTP
+  Basic, and a playlist only contains what that account may see.
 
 ## Stack
 
@@ -39,7 +42,8 @@ app/src/main/java/com/mas/server/
   Store.kt          durable JSON store for config, users, shares
   Models.kt         data classes and formatting
   Documents.kt      SAF folder reading and renaming
-  Tokens.kt         opaque ids for entries inside a shared folder
+  Tokens.kt         opaque ids for entries inside a shared folder and for stream URLs
+  Iptv.kt           M3U playlist and Xtream Codes responses
   Net.kt            picks the real local address (Wi-Fi or hotspot, not cellular)
   Qr.kt             QR bitmaps
 ```
@@ -55,6 +59,11 @@ app/src/main/java/com/mas/server/
 | `GET /api/version` | polled by the page so it updates by itself |
 | `GET /media/{id}` | a file, with Range support and `?dl=1` to download |
 | `GET /d?s=&t=` | a file inside a shared folder |
+| `GET /playlist.m3u?username=&password=` | M3U playlist (videos only) |
+| `GET /get.php?username=&password=&type=m3u_plus` | the same playlist, Xtream style |
+| `GET /player_api.php?username=&password=&action=` | Xtream user info, categories, streams |
+| `GET /play/{token}` | an opaque stream URL handed out by the playlist |
+| `GET /movie/{user}/{pass}/{id}.{ext}` | the conventional Xtream stream path |
 
 HTTP only. FTP and RTSP were removed: they were stubs that did nothing.
 

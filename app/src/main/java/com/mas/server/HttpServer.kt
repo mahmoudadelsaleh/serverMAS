@@ -2,6 +2,7 @@ package com.mas.server
 
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.InputStream
@@ -251,6 +252,47 @@ class HttpServer(private val context: Context) {
             return
         }
 
+        // IPTV: these carry their own credentials (query params or HTTP Basic).
+        if (req.path == "/playlist.m3u" || req.path == "/get.php") {
+            val account = iptvAuth(req)
+            if (account == null) {
+                sendUnauthorized(out, "اسم المستخدم أو كلمة المرور غلط.")
+                return
+            }
+            sendPlaylist(out, Iptv.playlist(hostOf(req), account.username, videosFor(account)), isHead)
+            return
+        }
+
+        if (req.path == "/player_api.php") {
+            val account = iptvAuth(req)
+            if (account == null) {
+                sendJson(out, 401, Iptv.authFailed())
+                return
+            }
+            val videos = videosFor(account)
+            val host = hostOf(req)
+            val action = req.query["action"].orEmpty()
+            val body = when (action) {
+                "get_live_categories", "get_vod_categories", "get_series_categories" -> Iptv.categoriesJson(videos)
+                "get_live_streams" -> Iptv.streamsJson(host, account.username, videos, true)
+                "get_vod_streams", "get_series" -> Iptv.streamsJson(host, account.username, videos, false)
+                "get_short_epg", "get_simple_data_table" -> Iptv.shortEpg()
+                else -> Iptv.userInfo(host, account, videos)
+            }
+            sendJson(out, 200, body)
+            return
+        }
+
+        if (req.path.startsWith("/play/")) {
+            servePlayToken(req, out, isHead)
+            return
+        }
+
+        if (req.path.startsWith("/movie/") || req.path.startsWith("/live/") || req.path.startsWith("/series/")) {
+            serveXtreamStream(req, out, isHead)
+            return
+        }
+
         val user = session?.username
         val isAdmin = session?.isAdmin == true
 
@@ -356,6 +398,120 @@ class HttpServer(private val context: Context) {
     }
 
     // ------------------------------------------------------------ media files
+
+    // ------------------------------------------------------------------ IPTV
+
+    private fun videosFor(account: UserAccount): List<MediaItem> = Store.media().filter { item ->
+        !item.isFolder &&
+            Fmt.kindKey(item.mimeType, item.fileName) == "video" &&
+            canAccess(item, account.username, account.isAdmin, true)
+    }
+
+    private fun iptvAuth(req: Request): UserAccount? {
+        val queryUser = req.query["username"]
+        val queryPass = req.query["password"]
+        if (!queryUser.isNullOrBlank() && queryPass != null) {
+            return Store.authenticate(queryUser.trim(), queryPass)
+        }
+        val header = req.headers["authorization"] ?: return null
+        if (!header.startsWith("Basic ", ignoreCase = true)) return null
+        val decoded = runCatching {
+            String(Base64.decode(header.substring(6).trim(), Base64.DEFAULT), Charsets.UTF_8)
+        }.getOrNull() ?: return null
+        return Store.authenticate(decoded.substringBefore(':'), decoded.substringAfter(':', ""))
+    }
+
+    private fun hostOf(req: Request): String {
+        val raw = req.headers["host"]?.trim().orEmpty()
+        if (raw.isNotEmpty() && raw.matches(HOST_PATTERN)) return raw
+        val ip = Net.primary()?.ip ?: "127.0.0.1"
+        return ip + ":" + activePort
+    }
+
+    private fun servePlayToken(req: Request, out: OutputStream, headOnly: Boolean) {
+        val token = req.path.removePrefix("/play/").substringBefore('/')
+        val payload = Tokens.open(token)
+        if (payload == null || '|' !in payload) {
+            sendHtml(out, 404, Portal.messagePage("الرابط غير صالح", "الرابط ده مش من الخادم.", "404"))
+            return
+        }
+        val username = payload.substringBefore('|')
+        val itemId = payload.substringAfter('|')
+        val account = Store.findUser(username)
+        val item = Store.findMedia(itemId)
+        if (account == null || item == null || item.isFolder) {
+            sendHtml(out, 404, Portal.messagePage("الملف غير موجود", "يمكن المعلم حذف الملف ده.", "404"))
+            return
+        }
+        if (!canAccess(item, account.username, account.isAdmin, true)) {
+            sendHtml(out, 403, Portal.messagePage("الملف مقفول", "الملف ده مش متاح للحساب ده.", "403"))
+            return
+        }
+        val uri = Uri.parse(item.uriString)
+        val size = item.sizeBytes.takeIf { it > 0L } ?: sizeOf(uri)
+        serveFile(
+            out = out,
+            headOnly = headOnly,
+            uri = uri,
+            displayName = Fmt.downloadName(item.title, item.fileName),
+            contentType = Fmt.mimeFor(item.mimeType, item.fileName),
+            size = size,
+            download = false,
+            rangeHeader = req.headers["range"]
+        )
+    }
+
+    /** The conventional Xtream path, for apps that build the stream URL themselves. */
+    private fun serveXtreamStream(req: Request, out: OutputStream, headOnly: Boolean) {
+        val parts = req.path.split('/').filter { it.isNotEmpty() }
+        if (parts.size < 4) {
+            sendHtml(out, 404, Portal.messagePage("الرابط غير صالح", "الرابط ناقص.", "404"))
+            return
+        }
+        val account = Store.authenticate(parts[1], parts[2])
+        if (account == null) {
+            sendUnauthorized(out, "اسم المستخدم أو كلمة المرور غلط.")
+            return
+        }
+        val wanted = parts[3].substringBefore('.')
+        val item = videosFor(account).firstOrNull { Iptv.streamIdOf(it) == wanted }
+        if (item == null) {
+            sendHtml(out, 404, Portal.messagePage("الملف غير موجود", "الملف ده مش موجود.", "404"))
+            return
+        }
+        val uri = Uri.parse(item.uriString)
+        val size = item.sizeBytes.takeIf { it > 0L } ?: sizeOf(uri)
+        serveFile(
+            out = out,
+            headOnly = headOnly,
+            uri = uri,
+            displayName = Fmt.downloadName(item.title, item.fileName),
+            contentType = Fmt.mimeFor(item.mimeType, item.fileName),
+            size = size,
+            download = false,
+            rangeHeader = req.headers["range"]
+        )
+    }
+
+    private fun sendPlaylist(out: OutputStream, body: String, headOnly: Boolean) {
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        val head = "HTTP/1.1 200 OK\r\nContent-Type: audio/x-mpegurl; charset=utf-8\r\n" +
+            "Content-Disposition: inline; filename=\"playlist.m3u\"\r\n" +
+            "Content-Length: ${bytes.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        out.write(head.toByteArray(Charsets.ISO_8859_1))
+        if (!headOnly) out.write(bytes)
+        out.flush()
+    }
+
+    private fun sendUnauthorized(out: OutputStream, message: String) {
+        val bytes = Portal.messagePage("محتاج تسجيل دخول", message, "401").toByteArray(Charsets.UTF_8)
+        val head = "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/html; charset=utf-8\r\n" +
+            "WWW-Authenticate: Basic realm=\"Mahmoud Library\", charset=\"UTF-8\"\r\n" +
+            "Content-Length: ${bytes.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        out.write(head.toByteArray(Charsets.ISO_8859_1))
+        out.write(bytes)
+        out.flush()
+    }
 
     private fun serveMedia(req: Request, out: OutputStream, headOnly: Boolean, user: String?, isAdmin: Boolean, loggedIn: Boolean) {
         val id = req.path.removePrefix("/media/").substringBefore('/')
@@ -669,5 +825,6 @@ class HttpServer(private val context: Context) {
         private const val SESSION_TTL_MS = 7L * 24 * 60 * 60 * 1000L
         private const val VIEWER_WINDOW_MS = 12_000L
         private const val KICK_BLOCK_MS = 10L * 60 * 1000L
+        private val HOST_PATTERN = Regex("^[A-Za-z0-9._-]{1,80}(:[0-9]{1,5})?$")
     }
 }

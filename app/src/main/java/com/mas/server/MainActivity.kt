@@ -38,6 +38,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvUrl: TextView
     private lateinit var tvCounts: TextView
     private lateinit var tvAddress: TextView
+    private lateinit var tvIptv: TextView
     private lateinit var etPort: EditText
     private lateinit var btnAddress: View
 
@@ -190,6 +191,27 @@ class MainActivity : AppCompatActivity() {
 
         card.addView(tvStatus)
         card.addView(tvUrl)
+
+        val iptvRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(2))
+        }
+        tvIptv = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.parseColor(Ui.MUTED))
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        iptvRow.addView(tvIptv, Ui.weight())
+        iptvRow.addView(Ui.button(this, "نسخ IPTV", Ui.SLATE).apply {
+            textSize = 11f
+            setOnClickListener {
+                val account = Store.users().firstOrNull { it.isAdmin } ?: Store.users().firstOrNull()
+                if (account == null) toast("مفيش حساب") else showPlaylistDialog(account)
+            }
+        })
+        card.addView(iptvRow)
         card.addView(tvCounts)
 
         val portRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -477,6 +499,11 @@ class MainActivity : AppCompatActivity() {
             tag = "pass"
         })
         row.addView(Ui.gap(this, 6))
+        row.addView(Ui.button(this, "IPTV", "#0F766E").apply {
+            textSize = 11.5f
+            tag = "iptv"
+        })
+        row.addView(Ui.gap(this, 6))
         row.addView(Ui.button(this, "حذف", Ui.RED).apply {
             textSize = 11.5f
             tag = "del"
@@ -488,7 +515,8 @@ class MainActivity : AppCompatActivity() {
         val row = view as LinearLayout
         (row.getChildAt(0) as TextView).text = user.username + (if (user.isAdmin) "  (أدمن)" else "")
         (row.getChildAt(1) as TextView).setOnClickListener { changePasswordDialog(user) }
-        (row.getChildAt(3) as TextView).apply {
+        (row.getChildAt(3) as TextView).setOnClickListener { showPlaylistDialog(user) }
+        (row.getChildAt(5) as TextView).apply {
             isEnabled = user.username != Store.ADMIN
             alpha = if (user.username == Store.ADMIN) 0.4f else 1f
             setOnClickListener {
@@ -594,6 +622,9 @@ class MainActivity : AppCompatActivity() {
         tvUrl.text = if (ip == null) "لا يوجد اتصال بشبكة — شغّل الهوت سبوت أو الواي فاي" else "http://$ip:$port"
         val count = ServerService.viewers().size
         tvCounts.text = "المتصلون: $count / ${cfg.maxUsers}   ·   الملفات: ${Store.media().size}"
+        val account = Store.users().firstOrNull { it.isAdmin } ?: Store.users().firstOrNull()
+        val playlist = account?.let { playlistUrlFor(it) }
+        tvIptv.text = if (playlist == null) "IPTV: مفيش شبكة" else "IPTV: " + playlist
         tvAddress.text = addressLine()
         btnAddress.visibility = if (Net.candidates().size > 1) View.VISIBLE else View.GONE
         if (!etPort.hasFocus()) etPort.setText(cfg.port.toString())
@@ -1047,6 +1078,43 @@ class MainActivity : AppCompatActivity() {
                 toast("اتضاف " + (merged.size - share.entryNames.size) + " عنصر جديد")
             }
         }.start()
+    }
+
+    private fun playlistUrlFor(account: UserAccount): String? {
+        val ip = currentIp() ?: return null
+        val engine = ServerService.server
+        val port = if (engine?.isRunning() == true) engine.activePort else Store.config().port
+        return "http://" + ip + ":" + port + "/playlist.m3u?username=" + Uri.encode(account.username) +
+            "&password=" + Uri.encode(account.password)
+    }
+
+    private fun showPlaylistDialog(account: UserAccount) {
+        val url = playlistUrlFor(account)
+        if (url == null) {
+            toast("مفيش عنوان شبكة")
+            return
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), 0)
+        }
+        val field = Ui.field(this, "رابط قائمة IPTV", InputType.TYPE_CLASS_TEXT).apply {
+            setText(url)
+            isFocusable = false
+        }
+        box.addView(field)
+        box.addView(Ui.label(this, "حطه في TiviMate أو IPTV Smarters، أو افتحه في المتصفح. اسم المستخدم وكلمة المرور هما بتوع الحساب ده.", 11.5f).apply {
+            setPadding(0, dp(10), 0, 0)
+        })
+        AlertDialog.Builder(this)
+            .setTitle("قائمة " + account.username)
+            .setView(box)
+            .setPositiveButton("نسخ") { _, _ ->
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("iptv", url))
+                toast("تم نسخ رابط IPTV")
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
     }
 
     private fun askForNotificationPermission() {
