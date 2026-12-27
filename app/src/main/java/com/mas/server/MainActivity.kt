@@ -54,6 +54,8 @@ class MainActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastCategory: String = MediaItem.DEFAULT_CATEGORY
+    private var cachedAddresses: List<Net.LocalAddress> = emptyList()
+    private var addressesAt: Long = 0L
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -619,14 +621,16 @@ class MainActivity : AppCompatActivity() {
             val error = engine?.lastError ?: ServerService.lastError
             if (!error.isNullOrBlank()) append("\nتنبيه: ").append(error)
         }
-        tvUrl.text = if (ip == null) "لا يوجد اتصال بشبكة — شغّل الهوت سبوت أو الواي فاي" else "http://$ip:$port"
+        val urlLine = if (ip == null) "لا يوجد اتصال بشبكة — شغّل الهوت سبوت أو الواي فاي" else "http://$ip:$port"
+        if (tvUrl.text.toString() != urlLine) tvUrl.text = urlLine
         val count = ServerService.viewers().size
         tvCounts.text = "المتصلون: $count / ${cfg.maxUsers}   ·   الملفات: ${Store.media().size}"
         val account = Store.users().firstOrNull { it.isAdmin } ?: Store.users().firstOrNull()
         val playlist = account?.let { playlistUrlFor(it) }
-        tvIptv.text = if (playlist == null) "IPTV: مفيش شبكة" else "IPTV: " + playlist
+        val iptvLine = if (playlist == null) "IPTV: مفيش شبكة" else "IPTV: " + playlist
+        if (tvIptv.text.toString() != iptvLine) tvIptv.text = iptvLine
         tvAddress.text = addressLine()
-        btnAddress.visibility = if (Net.candidates().size > 1) View.VISIBLE else View.GONE
+        btnAddress.visibility = if (addresses().size > 1) View.VISIBLE else View.GONE
         if (!etPort.hasFocus()) etPort.setText(cfg.port.toString())
 
         val viewers = ServerService.viewers()
@@ -644,9 +648,18 @@ class MainActivity : AppCompatActivity() {
         userRows.set(Store.users())
     }
 
+    private fun addresses(): List<Net.LocalAddress> {
+        val now = System.currentTimeMillis()
+        if (now - addressesAt > 5000L) {
+            cachedAddresses = Net.candidates()
+            addressesAt = now
+        }
+        return cachedAddresses
+    }
+
     private fun addressLine(): String {
         val cfg = Store.config()
-        val candidates = Net.candidates()
+        val candidates = addresses()
         if (candidates.isEmpty()) return ""
         val chosen = candidates.firstOrNull { it.ip == cfg.preferredIp } ?: candidates.first()
         return "الشبكة: " + chosen.label + (if (candidates.size > 1) "  (اضغط تغيير العنوان لو ده مش العنوان الصح)" else "")
@@ -654,7 +667,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentIp(): String? {
         val cfg = Store.config()
-        val candidates = Net.candidates()
+        val candidates = addresses()
         if (cfg.preferredIp.isNotBlank()) {
             candidates.firstOrNull { it.ip == cfg.preferredIp }?.let { return it.ip }
         }
@@ -745,7 +758,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showAddressPicker() {
-        val candidates = Net.candidates()
+        addressesAt = 0L
+        val candidates = addresses()
         if (candidates.isEmpty()) {
             toast("مفيش شبكة متصلة")
             return
