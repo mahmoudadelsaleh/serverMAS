@@ -23,7 +23,7 @@ object Store {
     private val saver = Executors.newSingleThreadExecutor { r -> Thread(r, "mas-store-writer").apply { isDaemon = true } }
 
     private var file: File? = null
-    private var cfg = ServerConfig(siteTitle = DEFAULT_TITLE)
+    private var cfg = ServerConfig(siteTitle = "Mahmoud Library Sharing")
     private val userList = ArrayList<UserAccount>()
     private val mediaList = ArrayList<MediaItem>()
     private var secretKey: ByteArray? = null

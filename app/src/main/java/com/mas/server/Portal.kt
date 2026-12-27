@@ -799,7 +799,9 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
         root.put("version", Store.version.get())
         root.put("themeLabel", cfg.themeMode.labelAr)
         val crumbArray = JSONArray()
-        crumbs.forEach { crumbArray.put(JSONObject().put("name", crumb.name).put("url", crumb.url)) }
+        crumbs.forEach { crumb ->
+            crumbArray.put(JSONObject().put("name", crumb.name).put("url", crumb.url))
+        }
         root.put("crumbs", crumbArray)
         val array = JSONArray()
         entries.forEach { entry ->
