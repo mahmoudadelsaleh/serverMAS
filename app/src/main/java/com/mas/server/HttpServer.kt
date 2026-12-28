@@ -1056,6 +1056,7 @@ class HttpServer(private val context: Context) {
     }
 
     companion object {
+        const val SERVER_VERSION = "2.3.0"
         const val GUEST = "زائر"
         private const val HIDDEN_FOLDER = "مجلد"
         private const val HIDDEN_FILE = "ملف"

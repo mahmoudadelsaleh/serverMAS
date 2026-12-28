@@ -235,25 +235,7 @@ object Store {
 
     fun setSectionOrder(names: List<String>) {
         synchronized(lock) {
-            deviceList.clear()
-        root.optJSONArray("devices")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val id = o.optString("id", "").trim()
-                val token = o.optString("token", "").trim()
-                if (id.isEmpty() || token.isEmpty()) continue
-                deviceList.add(
-                    PairedDevice(
-                        id = id,
-                        name = o.optString("name", "جهاز").trim(),
-                        token = token,
-                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                        lastSeen = o.optLong("lastSeen", 0L)
-                    )
-                )
-            }
-        }
-        sectionOrder.clear()
+            sectionOrder.clear()
             sectionOrder.addAll(names.distinct())
             bumpAndSave()
         }
@@ -345,6 +327,24 @@ object Store {
                 val name = o.optString("username", "").trim()
                 if (name.isEmpty()) continue
                 userList.add(UserAccount(name, o.optString("password", ""), o.optBoolean("isAdmin", false)))
+            }
+        }
+        deviceList.clear()
+        root.optJSONArray("devices")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id", "").trim()
+                val token = o.optString("token", "").trim()
+                if (id.isEmpty() || token.isEmpty()) continue
+                deviceList.add(
+                    PairedDevice(
+                        id = id,
+                        name = o.optString("name", "جهاز").trim(),
+                        token = token,
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        lastSeen = o.optLong("lastSeen", 0L)
+                    )
+                )
             }
         }
         sectionOrder.clear()
