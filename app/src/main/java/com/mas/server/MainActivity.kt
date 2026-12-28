@@ -1036,6 +1036,41 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(listWrap)
         body.addView(title)
         body.addView(crumb)
+        val rootDocForLink = runCatching { Documents.rootDocId(treeUri) }.getOrNull()
+        val hasSite = rootDocForLink != null && runCatching {
+            Documents.children(this, treeUri, rootDocForLink).any {
+                !it.isDir && (it.name.equals("index.html", ignoreCase = true) || it.name.equals("index.htm", ignoreCase = true))
+            }
+        }.getOrDefault(false)
+        currentUrl()?.let { base ->
+            val link = if (hasSite) base + "/site/" + share.id + "/" else base + "/f?s=" + share.id
+            body.addView(TextView(this).apply {
+                text = link
+                setTextColor(Color.parseColor("#9EC9EE"))
+                textSize = 11f
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                setPadding(0, dp(6), 0, dp(5))
+            })
+            val linkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            linkRow.addView(Ui.button(this, "نسخ الرابط", Ui.SLATE).apply {
+                textSize = 11.5f
+                layoutParams = Ui.weight()
+                setOnClickListener {
+                    (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                        .setPrimaryClip(ClipData.newPlainText("url", link))
+                    toast("تم نسخ الرابط")
+                }
+            })
+            if (hasSite) {
+                linkRow.addView(Ui.gap(this, 8))
+                linkRow.addView(Ui.button(this, "افتح الموقع", "#0F766E").apply {
+                    textSize = 11.5f
+                    layoutParams = Ui.weight()
+                    setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } }
+                })
+            }
+            body.addView(linkRow)
+        }
         body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val dialog = android.app.Dialog(this)

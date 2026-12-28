@@ -41,7 +41,8 @@ class HttpServer(private val context: Context) {
         val path: String,
         val query: Map<String, String>,
         val headers: Map<String, String>,
-        val body: String
+        val body: String,
+        val target: String
     )
 
     private val running = AtomicBoolean(false)
@@ -183,7 +184,7 @@ class HttpServer(private val context: Context) {
                 }
             }
         }
-        return Request(method, path, query, headers, body)
+        return Request(method, path, query, headers, body, target)
     }
 
     // ---------------------------------------------------------------- routing
@@ -336,6 +337,10 @@ class HttpServer(private val context: Context) {
                 serveMedia(req, out, isHead, user, isAdmin, session != null)
                 return
             }
+            req.path.startsWith("/site/") -> {
+                serveSite(req, out, isHead, user, isAdmin, session != null)
+                return
+            }
             req.path == "/" || req.path == "/index.html" || req.path == "/f" -> {
                 sendHtml(out, 200, Portal.shell(cfg, user ?: GUEST, isAdmin), isHead)
                 return
@@ -395,6 +400,129 @@ class HttpServer(private val context: Context) {
             )
         }
         sendJson(out, 200, Portal.browseJson(cfg, user ?: GUEST, isAdmin, share, currentName, crumbs, items))
+    }
+
+
+    // ------------------------------------------------------------ static site
+
+    /**
+     * A shared folder that holds a web project, served like a normal site under
+     * /site/<share>/<path>. The paths here are the site's own asset names, because the
+     * HTML and CSS reference them; the share id stays opaque and the names he sets for
+     * the listing never touch these paths. No directory listing is ever produced inside
+     * a site: a folder without an index falls back to the normal file list.
+     */
+    private fun serveSite(req: Request, out: OutputStream, headOnly: Boolean, user: String?, isAdmin: Boolean, loggedIn: Boolean) {
+        val raw = req.path.removePrefix("/site/")
+        val parts = raw.split('/').filter { it.isNotEmpty() }
+        if (parts.isEmpty()) {
+            sendHtml(out, 404, Portal.messagePage("الرابط ناقص", "الرابط ده مش كامل.", "404"))
+            return
+        }
+        val share = Store.findMedia(parts.first())
+        if (share == null || !share.isFolder) {
+            sendHtml(out, 404, Portal.messagePage("المجلد غير موجود", "يمكن المعلم شال المجلد ده.", "404"))
+            return
+        }
+        if (!canAccess(share, user, isAdmin, loggedIn)) {
+            sendHtml(out, 403, Portal.messagePage("المجلد مقفول", "المجلد ده مش متاح لحسابك.", "403"))
+            return
+        }
+        val treeUri = Uri.parse(share.uriString)
+        val rootDocId = runCatching { Documents.rootDocId(treeUri) }.getOrNull()
+        if (rootDocId == null) {
+            sendHtml(out, 404, Portal.messagePage("المجلد غير موجود", "مش قادر أقرأ المجلد ده.", "404"))
+            return
+        }
+
+        val segments = parts.drop(1)
+        var current = rootDocId
+        var found: Documents.Entry? = null
+        var missing = false
+        for ((index, segment) in segments.withIndex()) {
+            val entries = runCatching { Documents.children(context, treeUri, current) }.getOrDefault(emptyList())
+            val match = entries.firstOrNull { it.name == segment }
+            if (match == null) {
+                missing = true
+                break
+            }
+            if (index == segments.lastIndex) found = match else {
+                if (!match.isDir) {
+                    missing = true
+                    break
+                }
+                current = match.docId
+            }
+        }
+
+        if (missing) {
+            // A deep link that is not a real file: hand it to the site's own entry point.
+            serveSiteFallback(req, out, headOnly, treeUri, rootDocId)
+            return
+        }
+
+        val resolved = found
+        if (resolved == null || resolved.isDir) {
+            val dirDocId = resolved?.docId ?: current
+            if (!req.target.endsWith("/")) {
+                sendRedirect(out, withTrailingSlash(req.target))
+                return
+            }
+            val index = indexEntry(treeUri, dirDocId)
+            if (index == null) {
+                // No index in this folder: the normal file list, so nothing looks broken.
+                val suffix = if (dirDocId == rootDocId) "" else "&t=" + Tokens.seal(dirDocId)
+                sendRedirect(out, "/f?s=" + share.id + suffix)
+                return
+            }
+            serveSiteEntry(out, headOnly, treeUri, index, req)
+            return
+        }
+
+        serveSiteEntry(out, headOnly, treeUri, resolved, req)
+    }
+
+    private fun withTrailingSlash(target: String): String {
+        val path = target.substringBefore('?')
+        val query = if ('?' in target) target.substringAfter('?') else ""
+        return path + "/" + (if (query.isEmpty()) "" else "?" + query)
+    }
+
+    private fun serveSiteFallback(req: Request, out: OutputStream, headOnly: Boolean, treeUri: Uri, rootDocId: String) {
+        val last = req.path.substringAfterLast('/')
+        val looksLikeFile = last.contains('.') && !last.endsWith(".html", true) && !last.endsWith(".htm", true)
+        val index = if (looksLikeFile) null else indexEntry(treeUri, rootDocId)
+        if (index == null) {
+            sendHtml(out, 404, Portal.messagePage("الصفحة غير موجودة", "الملف ده مش موجود في المجلد.", "404"))
+            return
+        }
+        serveSiteEntry(out, headOnly, treeUri, index, req)
+    }
+
+    /** index.html first, then index.htm, at the top of the folder. */
+    private fun indexEntry(treeUri: Uri, dirDocId: String): Documents.Entry? {
+        val entries = runCatching { Documents.children(context, treeUri, dirDocId) }.getOrDefault(emptyList())
+        return entries.firstOrNull { !it.isDir && it.name.equals("index.html", ignoreCase = true) }
+            ?: entries.firstOrNull { !it.isDir && it.name.equals("index.htm", ignoreCase = true) }
+    }
+
+    private fun serveSiteEntry(out: OutputStream, headOnly: Boolean, treeUri: Uri, entry: Documents.Entry, req: Request) {
+        val uri = runCatching { Documents.documentUri(treeUri, entry.docId) }.getOrNull()
+        if (uri == null) {
+            sendHtml(out, 404, Portal.messagePage("الملف غير موجود", "مش قادر أقرأ الملف ده.", "404"))
+            return
+        }
+        val size = entry.size.takeIf { it > 0L } ?: Documents.sizeOf(context, treeUri, entry.docId)
+        serveFile(
+            out = out,
+            headOnly = headOnly,
+            uri = uri,
+            displayName = entry.name,
+            contentType = Fmt.mimeFor(entry.mime, entry.name),
+            size = size,
+            download = false,
+            rangeHeader = req.headers["range"]
+        )
     }
 
     // ------------------------------------------------------------ media files

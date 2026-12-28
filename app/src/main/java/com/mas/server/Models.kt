@@ -160,13 +160,16 @@ object Fmt {
     fun mimeFor(mime: String, fileName: String): String {
         val m = mime.trim().lowercase(Locale.US)
         if (m.isNotEmpty() && m.contains("/") && m != "application/octet-stream" && m != "binary/octet-stream") {
-            return when (m) {
+            val normalized = when (m) {
                 "application/mp4" -> "video/mp4"
                 "application/x-m4a" -> "audio/mp4"
                 "application/mp3", "audio/mp3" -> "audio/mpeg"
                 "application/ogg" -> "audio/ogg"
+                "application/javascript", "application/x-javascript" -> "text/javascript"
+                "application/xml" -> "text/xml"
                 else -> m
             }
+            return withCharset(normalized)
         }
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
         return when (ext) {
@@ -184,8 +187,20 @@ object Fmt {
             "png" -> "image/png"
             "gif" -> "image/gif"
             "webp" -> "image/webp"
+            "avif" -> "image/avif"
             "svg" -> "image/svg+xml"
+            "ico" -> "image/x-icon"
             "pdf" -> "application/pdf"
+            "html", "htm" -> "text/html; charset=utf-8"
+            "css" -> "text/css; charset=utf-8"
+            "js", "mjs" -> "text/javascript; charset=utf-8"
+            "map" -> "application/json; charset=utf-8"
+            "wasm" -> "application/wasm"
+            "woff" -> "font/woff"
+            "woff2" -> "font/woff2"
+            "ttf" -> "font/ttf"
+            "otf" -> "font/otf"
+            "xml" -> "text/xml; charset=utf-8"
             "txt" -> "text/plain; charset=utf-8"
             "csv" -> "text/csv; charset=utf-8"
             "json" -> "application/json; charset=utf-8"
@@ -200,5 +215,13 @@ object Fmt {
             "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
             else -> "application/octet-stream"
         }
+    }
+
+    /** Web assets need their encoding spelled out, or Arabic pages render as mojibake. */
+    private fun withCharset(type: String): String {
+        if (type.contains("charset", ignoreCase = true)) return type
+        val text = type.startsWith("text/") || type == "image/svg+xml" ||
+            type == "application/json" || type == "application/manifest+json"
+        return if (text) type + "; charset=utf-8" else type
     }
 }

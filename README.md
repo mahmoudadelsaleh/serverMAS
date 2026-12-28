@@ -9,6 +9,11 @@ Nothing is copied: files are served from where they already live.
 
 - **Library**: add single files, or share a folder tree through the system picker (SAF).
   The share keeps its read grant across restarts, so the folder stays available.
+- **Static sites**: share a folder that holds a web project and it opens as a normal site at
+  `/site/<share>/` — index.html or index.htm as the default document, relative CSS/JS/fonts/
+  images resolving normally, correct MIME types, SPA deep links falling back to index.html,
+  and no directory listing inside a site (a folder without an index shows the file list).
+  Range requests still work, so video in the site seeks normally.
 - **Website**: Arabic RTL site, phone first, grouped into sections, with search, file type,
   size and date, an in-page video player, an image viewer with zoom, and a download
   button for every file. Sections are whatever he names; files with no section group
