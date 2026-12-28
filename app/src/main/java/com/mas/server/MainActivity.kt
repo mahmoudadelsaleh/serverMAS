@@ -1172,8 +1172,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 val newDocId = Documents.documentIdOf(renamed) ?: docId
                 val updated = share.entryNames.toMutableMap()
-                updated.remove(docId)
-                updated[newDocId] = updated[newDocId] ?: value
+                val keptName = updated.remove(docId)
+                updated[newDocId] = keptName ?: value
                 val newShare = share.copy(entryNames = updated)
                 Store.updateMedia(newShare)
                 refreshMedia()
