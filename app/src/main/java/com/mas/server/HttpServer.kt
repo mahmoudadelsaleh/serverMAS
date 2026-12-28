@@ -429,14 +429,13 @@ class HttpServer(private val context: Context) {
             return
         }
         val treeUri = Uri.parse(share.uriString)
-        val rootDocId = runCatching { Documents.rootDocId(treeUri) }.getOrNull()
-        if (rootDocId == null) {
+        val rootDocId = runCatching { Documents.rootDocId(treeUri) }.getOrNull() ?: run {
             sendHtml(out, 404, Portal.messagePage("المجلد غير موجود", "مش قادر أقرأ المجلد ده.", "404"))
             return
         }
 
         val segments = parts.drop(1)
-        var current = rootDocId
+        var current: String = rootDocId
         var found: Documents.Entry? = null
         var missing = false
         for ((index, segment) in segments.withIndex()) {
