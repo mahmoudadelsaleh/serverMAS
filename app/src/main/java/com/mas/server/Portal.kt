@@ -161,17 +161,85 @@ main{max-width:1220px;margin:0 auto;padding:18px 16px 8px}
 /* ---------- toolbar ---------- */
 .tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .searchwrap{position:relative;flex:1 1 280px}
-.searchwrap .sicon{position:absolute;inset-inline-start:14px;top:50%;transform:translateY(-50%);width:17px;height:17px;opacity:.55;pointer-events:none}
+.sbtn{position:absolute;inset-inline-start:8px;top:50%;transform:translateY(-50%);width:32px;height:32px;display:grid;place-items:center;
+  border:0;background:transparent;color:#9ec9ee;cursor:pointer;border-radius:9px;padding:0}
+.sbtn svg{width:17px;height:17px;opacity:.75}
+.sbtn:hover{background:rgba(56,189,248,.10)}
+.sclear{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;display:none;place-items:center;
+  border:0;background:rgba(148,163,184,.14);color:#dbeafe;cursor:pointer;border-radius:9px;padding:0}
+.sclear svg{width:13px;height:13px}
+.searchwrap.hastext .sclear{display:grid}
 .search{width:100%;padding:13px 16px;padding-inline-start:42px;border-radius:14px;border:1px solid #243a5e;background:rgba(9,15,27,.85);color:#fff;font-size:14.5px;font-family:inherit}
 .search::placeholder{color:#6b82a6}
 .search:focus{outline:2px solid rgba(56,189,248,.7);border-color:#38bdf8}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none;mask-image:linear-gradient(to left,#000 calc(100% - 18px),transparent);-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 18px),transparent)}
 .chips::-webkit-scrollbar{display:none}
 .cat{display:inline-flex;align-items:center;gap:7px;border:1px solid #26405f;background:rgba(13,23,40,.85);color:#c3d2e8;border-radius:999px;padding:9px 14px;font-size:12.5px;cursor:pointer;white-space:nowrap;font-family:inherit;text-decoration:none;transition:background .15s,border-color .15s,color .15s}
 .cat svg{width:14px;height:14px;opacity:.8}
 .cat:hover{border-color:#35608f;color:#e6f1ff}
 .cat.on{background:linear-gradient(135deg,#0ea5e9,#2563eb);border-color:#38bdf8;color:#fff;font-weight:700;box-shadow:0 10px 24px -16px rgba(56,189,248,.9)}
 .cat .n{opacity:.75;font-size:11px}
+
+/* ---------- view modes ---------- */
+.viewbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.seg{display:inline-flex;background:rgba(13,23,40,.9);border:1px solid #26405f;border-radius:12px;padding:3px;gap:2px}
+.seg button{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;color:#a9bcd8;font-family:inherit;
+  font-size:11.5px;font-weight:700;padding:7px 11px;border-radius:9px;cursor:pointer}
+.seg button svg{width:13px;height:13px}
+.seg button.on{background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff}
+.seglabel{font-size:11px;color:#7f95ba;margin-inline-start:4px}
+.sizegroup{display:inline-flex;align-items:center;gap:6px}
+
+body.s-s .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,196px),1fr))}
+body.s-m .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,248px),1fr))}
+body.s-l .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+body.s-s .thumb{min-height:104px}
+body.s-s .glyph{width:48px;height:48px;border-radius:15px}
+body.s-s .glyph svg{width:24px;height:24px}
+body.s-m .thumb{min-height:140px}
+body.s-l .thumb{min-height:200px}
+body.s-l .glyph{width:76px;height:76px;border-radius:22px}
+body.s-l .glyph svg{width:36px;height:36px}
+body.s-s .playring svg{width:46px;height:46px}
+
+body.v-list .grid,body.v-details .grid{display:flex;flex-direction:column;gap:8px}
+body.v-list .card,body.v-details .card{flex-direction:row;align-items:center;border-radius:14px;padding:0}
+body.v-list .card:hover,body.v-details .card:hover{transform:none}
+body.v-list .thumb,body.v-details .thumb{flex:0 0 54px;width:54px;min-height:54px;margin:8px;border-radius:11px}
+body.v-list .thumb img,body.v-details .thumb img{height:54px;max-height:none;border-radius:11px}
+body.v-list .audiowrap,body.v-details .audiowrap{padding:0!important;display:grid;place-items:center;width:100%;height:100%}
+body.v-list .audiowrap audio,body.v-details .audiowrap audio{display:none}
+body.v-list .glyph,body.v-details .glyph{width:34px;height:34px;border-radius:10px}
+body.v-list .glyph svg,body.v-details .glyph svg{width:18px;height:18px}
+body.v-list .playring svg,body.v-details .playring svg{width:26px;height:26px}
+body.v-list .badge,body.v-details .badge{display:none}
+body.v-list .body,body.v-details .body{flex-direction:row;align-items:center;gap:12px;padding:8px 4px}
+body.v-list .body h3,body.v-details .body h3{flex:1 1 auto;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.v-list .meta,body.v-details .meta{flex:0 0 auto;font-size:10.5px}
+body.v-list .actions,body.v-details .actions{flex:0 0 auto;margin:0;padding:0;gap:6px}
+body.v-list .actions a,body.v-list .actions button,body.v-details .actions a,body.v-details .actions button{padding:8px 11px;font-size:11px;flex:0 0 auto}
+body.v-list .actions span,body.v-details .actions span{display:none}
+body.v-details .meta{display:none}
+body.v-details .body{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title actions" "details actions";column-gap:14px;row-gap:4px;align-items:center}
+body.v-details .body h3{grid-area:title;white-space:normal;line-height:1.4}
+body.v-details .detail-extra{grid-area:details}
+body.v-details .actions{grid-area:actions;align-self:center}
+.detail-extra{display:none}
+body.v-details .detail-extra{display:grid;grid-template-columns:max-content max-content;justify-self:start;gap:2px 10px;font-size:10.5px;color:#7f95ba;flex:0 0 auto;text-align:start}
+body.v-details .detail-extra .v{max-width:42ch}
+body.v-details .detail-extra .k{color:#7f95ba;white-space:nowrap}
+body.v-details .detail-extra .v{color:#c3d2e8;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:700px){
+  body.v-list .body h3,body.v-details .body h3{font-size:12.5px}
+  body.v-list .meta,body.v-details .meta{display:none}
+body.v-details .body{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title actions" "details actions";column-gap:14px;row-gap:4px;align-items:center}
+body.v-details .body h3{grid-area:title;white-space:normal;line-height:1.4}
+body.v-details .detail-extra{grid-area:details}
+body.v-details .actions{grid-area:actions;align-self:center}
+  body.v-details .detail-extra{min-width:0;font-size:10px}
+  body.s-s .grid,body.s-m .grid,body.s-l .grid{grid-template-columns:minmax(0,1fr)}
+  .seg button{padding:7px 9px;font-size:11px}
+}
 
 /* ---------- sections ---------- */
 .sec{display:flex;align-items:center;gap:10px;margin:26px 0 12px}
@@ -280,7 +348,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
   .bar{padding:10px 13px;gap:7px}
   .chip.live{display:none}
   .brand{flex:1 1 100%;margin-inline-end:0}
-  .brandtext{flex:1;min-width:0}
+  .brandtext{flex:0 1 auto;min-width:0;align-items:flex-start;text-align:start}
   .brandtext b{font-size:14px;max-width:none;white-space:normal;line-height:1.25;
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .brandtext span{font-size:9.5px}
@@ -347,9 +415,26 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     $PRISM_LARGE
   </section>
   <div class="tools">
-    <div class="searchwrap">
-      $ICON_SEARCH
-      <input class="search" id="q" type="search" placeholder="ابحث باسم الملف أو القسم...">
+    <div class="searchwrap" id="searchwrap">
+      <button class="sbtn" id="sbtn" type="button" aria-label="بحث">$ICON_SEARCH</button>
+      <input class="search" id="q" type="search" inputmode="search" autocomplete="off"
+             placeholder="ابحث باسم الملف أو القسم...">
+      <button class="sclear" id="sclear" type="button" aria-label="مسح">$ICON_CLOSE</button>
+    </div>
+    <div class="viewbar">
+      <div class="seg" id="viewseg">
+        <button type="button" data-view="grid">$ICON_GRID<span>شبكة</span></button>
+        <button type="button" data-view="list">$ICON_LIST<span>قائمة</span></button>
+        <button type="button" data-view="details">$ICON_DETAILS<span>تفاصيل</span></button>
+      </div>
+      <div class="sizegroup">
+        <span class="seglabel">حجم العرض</span>
+        <div class="seg" id="sizeseg">
+          <button type="button" data-size="s">ص</button>
+          <button type="button" data-size="m">م</button>
+          <button type="button" data-size="l">ك</button>
+        </div>
+      </div>
     </div>
   </div>
   <div class="chips" id="chips"></div>
@@ -395,7 +480,26 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     expand: '<svg viewBox="0 0 24 24" ' + S + '><path d="M9 4.4H4.4V9"/><path d="M15 4.4h4.6V9"/><path d="M15 19.6h4.6V15"/><path d="M9 19.6H4.4V15"/></svg>'
   };
   var mode = (location.pathname === "/f" || location.pathname.indexOf("/f/") === 0) ? "browse" : "site";
-  var state = { items: [], cats: [], version: -1, q: "", cat: "" };
+  var state = { items: [], cats: [], version: -1, q: "", cat: "", view: "grid", size: "s" };
+
+  function readPref(key, fallback){
+    try { var v = localStorage.getItem("mas." + key); return v || fallback; } catch(e) { return fallback; }
+  }
+  function savePref(key, value){
+    try { localStorage.setItem("mas." + key, value); } catch(e) {}
+  }
+  function applyLayout(){
+    document.body.classList.remove("v-grid", "v-list", "v-details");
+    document.body.classList.add("v-" + state.view);
+    document.body.classList.remove("s-s", "s-m", "s-l");
+    document.body.classList.add("s-" + state.size);
+    Array.prototype.forEach.call(document.querySelectorAll("#viewseg button"), function(b){
+      b.classList.toggle("on", b.getAttribute("data-view") === state.view);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#sizeseg button"), function(b){
+      b.classList.toggle("on", b.getAttribute("data-size") === state.size);
+    });
+  }
 
   function el(id){ return document.getElementById(id); }
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
@@ -408,7 +512,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
   function thumbHtml(it){
     if (it.kind === "image") return '<img loading="lazy" src="' + it.url + '" alt="' + esc(it.title) + '">';
     if (it.kind === "video") return glyph("video") + '<div class="playring">' + SVG.play + '</div>';
-    if (it.kind === "audio") return '<div style="width:100%;padding:8px">' + glyph("audio") + '<audio preload="none" controls src="' + it.url + '"></audio></div>';
+    if (it.kind === "audio") return '<div class="audiowrap" style="width:100%;padding:8px">' + glyph("audio") + '<audio preload="none" controls src="' + it.url + '"></audio></div>';
     return glyph(it.kind);
   }
 
@@ -427,11 +531,17 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
   function cardHtml(it){
     var badge = it.kind === "folder" ? "" : '<span class="badge">' + (SVG[it.kind] || SVG.file) + esc(it.kindLabel) + '</span>';
     var meta = it.kind === "folder"
-      ? '<div class="meta"><span>' + SVG.folder + 'مجلد على الموبايل</span></div>'
+      ? '<div class="meta"><span>' + SVG.folder + 'مجلد</span></div>'
       : '<div class="meta"><span>' + SVG.size + esc(it.size) + '</span><span>' + SVG.clock + esc(it.date) + '</span></div>';
+    var details = '<div class="detail-extra">' +
+      (it.kind === "folder" ? '' : '<span class="k">النوع</span><span class="v">' + esc(it.kindLabel) + '</span>') +
+      '<span class="k">التاريخ</span><span class="v">' + esc(it.date) + '</span>' +
+      (it.kind === "folder" ? '' : '<span class="k">الحجم</span><span class="v">' + esc(it.size) + '</span>') +
+      (it.orig ? '<span class="k">اسم الملف الأصلي</span><span class="v" dir="ltr" style="text-align:left">' + esc(it.orig) + '</span>' : '') +
+      '</div>';
     return '<article class="card">' +
       '<div class="thumb" data-open="' + it.id + '">' + thumbHtml(it) + badge + '</div>' +
-      '<div class="body"><h3>' + esc(it.title) + '</h3>' + meta +
+      '<div class="body"><h3>' + esc(it.title) + '</h3>' + meta + details +
       '<div class="actions">' + actionHtml(it) + '</div></div></article>';
   }
 
@@ -717,7 +827,39 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
   el("ovClose").addEventListener("click", closeViewer);
   document.addEventListener("keydown", function(e){ if (e.key === "Escape" && !ov.hidden) closeViewer(); });
 
-  el("q").addEventListener("input", function(e){ state.q = e.target.value.trim(); render(); });
+  var qField = el("q"), wrap = el("searchwrap");
+  qField.addEventListener("input", function(){
+    state.q = qField.value.trim();
+    wrap.classList.toggle("hastext", qField.value.length > 0);
+    render();
+  });
+  qField.addEventListener("keydown", function(e){
+    if (e.key === "Escape"){ qField.value = ""; state.q = ""; wrap.classList.remove("hastext"); qField.blur(); render(); }
+  });
+  el("sbtn").addEventListener("click", function(){ qField.focus(); });
+  el("sclear").addEventListener("click", function(){
+    qField.value = ""; state.q = ""; wrap.classList.remove("hastext"); qField.blur(); render();
+  });
+
+  state.view = readPref("view", "grid");
+  state.size = readPref("size", "s");
+  if (["grid", "list", "details"].indexOf(state.view) < 0) state.view = "grid";
+  if (["s", "m", "l"].indexOf(state.size) < 0) state.size = "s";
+  applyLayout();
+  Array.prototype.forEach.call(document.querySelectorAll("#viewseg button"), function(b){
+    b.addEventListener("click", function(){
+      state.view = b.getAttribute("data-view");
+      savePref("view", state.view);
+      applyLayout();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#sizeseg button"), function(b){
+    b.addEventListener("click", function(){
+      state.size = b.getAttribute("data-size");
+      savePref("size", state.size);
+      applyLayout();
+    });
+  });
   load();
   setInterval(tick, 3000);
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) tick(); });
@@ -767,6 +909,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
                     .put("url", if (folder) "/f?s=" + item.id else "/media/" + item.id)
                     .put("download", if (folder) "" else "/media/" + item.id + "?dl=1")
                     .put("mime", if (folder) "inode/directory" else Fmt.mimeFor(item.mimeType, item.fileName))
+                    .put("orig", if (isAdmin && !folder) item.fileName else "")
             )
         }
         root.put("items", array)
@@ -823,6 +966,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
                     .put("url", if (entry.isDir) browseUrl else serveUrl)
                     .put("download", if (entry.isDir) "" else serveUrl + "&dl=1")
                     .put("mime", if (entry.isDir) "inode/directory" else Fmt.mimeFor(entry.mime, entry.name))
+                    .put("orig", if (isAdmin && !entry.isDir) entry.name else "")
             )
         }
         root.put("items", array)
@@ -843,5 +987,8 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     private const val ICON_SHIELD = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linejoin=\"round\"><path d=\"M12 3.4l7 2.6v5.6c0 4-3 7-7 8.8-4-1.8-7-4.8-7-8.8V6z\"/><path d=\"M9 12.2l2.2 2.2 3.8-4\"/></svg>"
     private const val ICON_SEARCH = "<svg class=\"sicon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#9ec9ee\" stroke-width=\"1.9\" stroke-linecap=\"round\"><circle cx=\"10.8\" cy=\"10.8\" r=\"6.6\"/><path d=\"M15.6 15.6L20.4 20.4\"/></svg>"
     private const val ICON_DOWNLOAD = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"M12 3.8v10.6\"/><path d=\"M7.8 10.6L12 14.8l4.2-4.2\"/><path d=\"M4.8 18.6h14.4\"/></svg>"
+    private const val ICON_GRID = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"><rect x=\"3.4\" y=\"3.4\" width=\"7.2\" height=\"7.2\" rx=\"2\"/><rect x=\"13.4\" y=\"3.4\" width=\"7.2\" height=\"7.2\" rx=\"2\"/><rect x=\"3.4\" y=\"13.4\" width=\"7.2\" height=\"7.2\" rx=\"2\"/><rect x=\"13.4\" y=\"13.4\" width=\"7.2\" height=\"7.2\" rx=\"2\"/></svg>"
+    private const val ICON_LIST = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"><path d=\"M4 6.4h16M4 12h16M4 17.6h16\"/></svg>"
+    private const val ICON_DETAILS = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"><rect x=\"3.6\" y=\"4.4\" width=\"16.8\" height=\"15.2\" rx=\"2.6\"/><path d=\"M7.4 9h9.2M7.4 12.4h9.2M7.4 15.8h5.4\"/></svg>"
     private const val ICON_CLOSE = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\"><path d=\"M6.4 6.4l11.2 11.2M17.6 6.4L6.4 17.6\"/></svg>"
 }

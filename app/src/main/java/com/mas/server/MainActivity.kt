@@ -16,6 +16,7 @@ import android.provider.OpenableColumns
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.CheckBox
@@ -101,6 +102,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Store.init(this)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
 
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor(Ui.BG))
@@ -121,6 +123,9 @@ class MainActivity : AppCompatActivity() {
         root.addView(buildSettingsCard())
 
         setContentView(scroll)
+        // Keep the focus off the text fields so the keyboard never opens by itself.
+        scroll.isFocusableInTouchMode = true
+        scroll.requestFocus()
         askForNotificationPermission()
         refreshAll()
     }
@@ -432,8 +437,8 @@ class MainActivity : AppCompatActivity() {
         (buttons.getChildAt(2) as TextView).setOnClickListener { permissionsDialog(item) }
         val nameButton = buttons.getChildAt(4) as TextView
         if (item.isFolder) {
-            nameButton.text = "الأسماء"
-            nameButton.setOnClickListener { namesDialog(item) }
+            nameButton.text = "تصفح"
+            nameButton.setOnClickListener { openFolderBrowser(item) }
         } else {
             nameButton.text = "اسم الملف"
             nameButton.setOnClickListener { renameFileDialog(item) }
@@ -1002,6 +1007,177 @@ class MainActivity : AppCompatActivity() {
                 }
                 Store.changePassword(user.username, pass)
                 toast("تم تغيير كلمة المرور")
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    /** Browses a shared folder inside the app: rename the real file, or set the name the link shows. */
+    private fun openFolderBrowser(shareIn: MediaItem) {
+        var share = shareIn
+        val treeUri = Uri.parse(share.uriString)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(Ui.BG))
+            setPadding(dp(14), dp(16), dp(14), dp(10))
+        }
+        val title = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        val crumb = TextView(this).apply {
+            setTextColor(Color.parseColor(Ui.MUTED))
+            textSize = 11.5f
+            setPadding(0, dp(3), 0, dp(8))
+        }
+        val listWrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        scroll.addView(listWrap)
+        body.addView(title)
+        body.addView(crumb)
+        body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val dialog = android.app.Dialog(this)
+        dialog.setContentView(body)
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+
+        fun row(entryName: String, sub: String?, onTap: (() -> Unit)?, actions: List<Pair<String, () -> Unit>>): View {
+            val box = Ui.rowBox(this).apply { orientation = LinearLayout.VERTICAL }
+            val head = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val textBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            textBox.addView(TextView(this).apply {
+                text = entryName
+                setTextColor(Color.WHITE)
+                textSize = 13.5f
+                maxLines = 2
+            })
+            if (!sub.isNullOrBlank()) {
+                textBox.addView(TextView(this).apply {
+                    text = sub
+                    setTextColor(Color.parseColor(Ui.MUTED))
+                    textSize = 10.5f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
+                })
+            }
+            head.addView(textBox, Ui.weight())
+            if (onTap != null) {
+                head.setOnClickListener { onTap() }
+                textBox.setOnClickListener { onTap() }
+            }
+            box.addView(head)
+            if (actions.isNotEmpty()) {
+                val buttons = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(6), 0, 0)
+                }
+                actions.forEachIndexed { index, action ->
+                    if (index > 0) buttons.addView(Ui.gap(this, 6))
+                    buttons.addView(Ui.button(this, action.first, Ui.SLATE).apply {
+                        textSize = 11f
+                        layoutParams = Ui.weight()
+                        setOnClickListener { action.second() }
+                    })
+                }
+                box.addView(buttons)
+            }
+            return box
+        }
+
+        fun rerender(docId: String) {
+            val entries = runCatching { Documents.children(this, treeUri, docId) }.getOrDefault(emptyList())
+            title.text = share.title
+            crumb.text = (listOf(share.title) + Documents.pathSegments(docId)).joinToString(" / ")
+            listWrap.removeAllViews()
+            val rootDoc = runCatching { Documents.rootDocId(treeUri) }.getOrNull()
+            if (rootDoc != null && docId != rootDoc) {
+                listWrap.addView(row("⬅ رجوع", null, { rerender(Documents.parentDocId(treeUri, docId) ?: rootDoc) }, emptyList()))
+            }
+            if (entries.isEmpty()) {
+                listWrap.addView(Ui.label(this, "المجلد فاضي أو الصلاحية اتلغت. جرّب تضيف المجلد تاني.", 12f).apply {
+                    setPadding(0, dp(10), 0, 0)
+                })
+            }
+            entries.forEach { entry ->
+                val shown = share.entryNames[entry.docId] ?: entry.name
+                if (entry.isDir) {
+                    listWrap.addView(row("📁 " + shown, null, { rerender(entry.docId) }, emptyList()))
+                } else {
+                    listWrap.addView(
+                        row(shown, entry.name, null, listOf(
+                            "تسمية" to { setEntryDisplayName(share, entry.docId, shown) { updated -> share = updated; rerender(docId) } },
+                            "إعادة تسمية" to { renameEntryOnDisk(share, entry.docId, entry.name) { updated -> share = updated; rerender(docId) } }
+                        ))
+                    )
+                }
+            }
+            listWrap.addView(Ui.button(this, "تحديث من الجهاز", "#1E40AF").apply {
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+                setOnClickListener { rescanFolder(share); toast("بنقرأ المجلد...") }
+            })
+        }
+
+        dialog.setOnShowListener { rerender(runCatching { Documents.rootDocId(treeUri) }.getOrDefault("")) }
+        dialog.show()
+    }
+
+    private fun setEntryDisplayName(share: MediaItem, docId: String, current: String, done: (MediaItem) -> Unit) {
+        val field = Ui.field(this, "الاسم اللي يظهر في الموقع", InputType.TYPE_CLASS_TEXT).apply { setText(current) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), 0)
+        }
+        box.addView(field)
+        AlertDialog.Builder(this)
+            .setTitle("اسم العرض")
+            .setView(box)
+            .setPositiveButton("حفظ") { _, _ ->
+                val value = field.text.toString().trim()
+                if (value.isEmpty()) return@setPositiveButton
+                val updated = share.entryNames.toMutableMap()
+                updated[docId] = value
+                val newShare = share.copy(entryNames = updated)
+                Store.updateMedia(newShare)
+                refreshMedia()
+                done(newShare)
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun renameEntryOnDisk(share: MediaItem, docId: String, current: String, done: (MediaItem) -> Unit) {
+        val field = Ui.field(this, "الاسم الحقيقي على الجهاز", InputType.TYPE_CLASS_TEXT).apply { setText(current) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), 0)
+        }
+        box.addView(field)
+        AlertDialog.Builder(this)
+            .setTitle("إعادة تسمية على الجهاز")
+            .setView(box)
+            .setPositiveButton("إعادة التسمية") { _, _ ->
+                val value = field.text.toString().trim()
+                if (value.isEmpty()) return@setPositiveButton
+                val treeUri = Uri.parse(share.uriString)
+                val target = runCatching { Documents.documentUri(treeUri, docId) }.getOrNull()
+                val renamed = if (target == null) null else Documents.renameDocument(this, target, value)
+                if (renamed == null) {
+                    toast("المكان ده مش بيسمح بإعادة التسمية")
+                    return@setPositiveButton
+                }
+                val newDocId = Documents.documentIdOf(renamed) ?: docId
+                val updated = share.entryNames.toMutableMap()
+                updated.remove(docId)
+                updated[newDocId] = updated[newDocId] ?: value
+                val newShare = share.copy(entryNames = updated)
+                Store.updateMedia(newShare)
+                refreshMedia()
+                done(newShare)
             }
             .setNegativeButton("إلغاء", null)
             .show()

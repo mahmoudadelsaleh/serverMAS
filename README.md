@@ -1,8 +1,8 @@
 # Mahmoud Library Sharing (MAS Server)
 
 An Android app that turns the phone into a small library server on the local network.
-Add files or share whole folders from internal storage or the SD card, and students on
-the same Wi-Fi or hotspot open `http://<phone-ip>:9999` to watch, view and download them.
+Add files or share whole folders from internal storage or the SD card, and anyone on
+the same Wi-Fi or hotspot opens `http://<phone-ip>:9999` to watch, view and download them.
 Nothing is copied: files are served from where they already live.
 
 ## What it does
