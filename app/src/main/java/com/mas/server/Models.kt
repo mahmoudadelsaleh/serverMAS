@@ -10,6 +10,15 @@ enum class ThemeMode(val labelAr: String) {
     PRO_SITE("موقع احترافي")
 }
 
+/** A phone that paired with this server and holds a long-lived token. */
+data class PairedDevice(
+    val id: String,
+    val name: String,
+    val token: String,
+    val createdAt: Long,
+    var lastSeen: Long = 0L
+)
+
 data class UserAccount(
     val username: String,
     val password: String,

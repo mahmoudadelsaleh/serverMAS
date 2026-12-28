@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "MAS-Server-Kotlin"
 include(":app")
+include(":client")

@@ -18,6 +18,7 @@ object Store {
 
     private const val FILE_NAME = "store.json"
     private const val PREFS_NAME = "mas_store"
+    private const val PAIR_WINDOW_MS = 5 * 60 * 1000L
 
     private val lock = Any()
     private val saver = Executors.newSingleThreadExecutor { r -> Thread(r, "mas-store-writer").apply { isDaemon = true } }
@@ -27,6 +28,9 @@ object Store {
     private val userList = ArrayList<UserAccount>()
     private val mediaList = ArrayList<MediaItem>()
     private val sectionOrder = ArrayList<String>()
+    private val deviceList = ArrayList<PairedDevice>()
+    private var pairCodeValue = ""
+    private var pairCodeAt = 0L
     private var secretKey: ByteArray? = null
 
     /** Bumped on every change so the web page can poll for updates. */
@@ -105,6 +109,87 @@ object Store {
         }
     }
 
+
+    // --------------------------------------------------------------- devices
+
+    fun devices(): List<PairedDevice> = synchronized(lock) { deviceList.sortedBy { it.createdAt }.toList() }
+
+    fun deviceByToken(token: String): PairedDevice? {
+        if (token.isBlank()) return null
+        return synchronized(lock) { deviceList.firstOrNull { it.token == token } }
+    }
+
+    fun addDevice(name: String): PairedDevice = synchronized(lock) {
+        val device = PairedDevice(
+            id = java.util.UUID.randomUUID().toString().replace("-", "").take(10),
+            name = name.trim().ifEmpty { "جهاز" }.take(40),
+            token = randomToken(),
+            createdAt = System.currentTimeMillis()
+        )
+        deviceList.add(device)
+        bumpAndSave()
+        device
+    }
+
+    fun removeDevice(id: String) {
+        synchronized(lock) {
+            if (deviceList.removeAll { it.id == id }) bumpAndSave()
+        }
+    }
+
+    fun touchDevice(id: String) {
+        synchronized(lock) {
+            val device = deviceList.firstOrNull { it.id == id } ?: return
+            val now = System.currentTimeMillis()
+            if (now - device.lastSeen > 60_000L) {
+                device.lastSeen = now
+                bumpAndSave()
+            }
+        }
+    }
+
+    // --------------------------------------------------------------- pairing
+
+    /** The 6 digits he reads out loud; they only exist while the pairing window is open. */
+    fun pairCode(): String = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        if (pairCodeValue.isEmpty() || now - pairCodeAt > PAIR_WINDOW_MS) {
+            pairCodeValue = (100000 + SecureRandom().nextInt(900000)).toString()
+            pairCodeAt = now
+        }
+        pairCodeValue
+    }
+
+    fun pairingOpen(): Boolean = synchronized(lock) {
+        pairCodeValue.isNotEmpty() && System.currentTimeMillis() - pairCodeAt <= PAIR_WINDOW_MS
+    }
+
+    fun pairingSecondsLeft(): Long = synchronized(lock) {
+        if (!pairingOpen()) 0L else ((PAIR_WINDOW_MS - (System.currentTimeMillis() - pairCodeAt)) / 1000L)
+    }
+
+    fun openPairing(): String = synchronized(lock) {
+        pairCodeValue = (100000 + SecureRandom().nextInt(900000)).toString()
+        pairCodeAt = System.currentTimeMillis()
+        pairCodeValue
+    }
+
+    fun closePairing() {
+        synchronized(lock) {
+            pairCodeValue = ""
+            pairCodeAt = 0L
+        }
+    }
+
+    fun checkPairCode(code: String): Boolean = synchronized(lock) {
+        pairingOpen() && code.trim() == pairCodeValue
+    }
+
+    private fun randomToken(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return Base64.encodeToString(bytes, Base64.NO_WRAP or Base64.URL_SAFE or Base64.NO_PADDING)
+    }
     // ----------------------------------------------------------------- media
 
     fun media(): List<MediaItem> = synchronized(lock) { mediaList.toList() }
@@ -150,7 +235,25 @@ object Store {
 
     fun setSectionOrder(names: List<String>) {
         synchronized(lock) {
-            sectionOrder.clear()
+            deviceList.clear()
+        root.optJSONArray("devices")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id", "").trim()
+                val token = o.optString("token", "").trim()
+                if (id.isEmpty() || token.isEmpty()) continue
+                deviceList.add(
+                    PairedDevice(
+                        id = id,
+                        name = o.optString("name", "جهاز").trim(),
+                        token = token,
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        lastSeen = o.optLong("lastSeen", 0L)
+                    )
+                )
+            }
+        }
+        sectionOrder.clear()
             sectionOrder.addAll(names.distinct())
             bumpAndSave()
         }
@@ -337,6 +440,18 @@ object Store {
                 )
             }
             root.put("media", media)
+            val devices = JSONArray()
+            deviceList.forEach {
+                devices.put(
+                    JSONObject()
+                        .put("id", it.id)
+                        .put("name", it.name)
+                        .put("token", it.token)
+                        .put("createdAt", it.createdAt)
+                        .put("lastSeen", it.lastSeen)
+                )
+            }
+            root.put("devices", devices)
             val sections = JSONArray()
             sectionOrder.forEach { sections.put(it) }
             root.put("sections", sections)

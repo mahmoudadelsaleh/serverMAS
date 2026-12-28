@@ -45,6 +45,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var clientsContainer: LinearLayout
     private lateinit var clientsEmpty: TextView
+    private lateinit var devicesContainer: LinearLayout
+    private lateinit var devicesEmpty: TextView
     private lateinit var mediaContainer: LinearLayout
     private lateinit var mediaEmpty: TextView
     private lateinit var usersContainer: LinearLayout
@@ -58,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var lastCategory: String = MediaItem.DEFAULT_CATEGORY
     private var cachedAddresses: List<Net.LocalAddress> = emptyList()
+    private var devicesSignature: String = ""
     private var addressesAt: Long = 0L
 
     private val ticker = object : Runnable {
@@ -117,6 +120,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(buildHeader())
         root.addView(buildStatusCard())
         root.addView(buildClientsCard())
+        root.addView(buildDevicesCard())
         root.addView(buildLibraryCard())
         root.addView(buildSectionsCard())
         root.addView(buildAccountsCard())
@@ -343,6 +347,101 @@ class MainActivity : AppCompatActivity() {
                 toast("تم طرد " + info.username)
                 refreshLive()
             }
+        }
+    }
+
+
+    /** Phones that run the client app: pairing code, and the list of paired devices. */
+    private fun buildDevicesCard(): View {
+        val card = Ui.card(this)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(Ui.sectionTitle(this, "تطبيق الكلاينت"), Ui.weight())
+        header.addView(Ui.button(this, "فتح الإقران", "#0F766E").apply {
+            textSize = 11f
+            setOnClickListener { openPairingDialog() }
+        })
+        card.addView(header)
+        card.addView(Ui.label(this, "أي موبايل عليه تطبيق MAS Client بيلاقي الخادم لوحده على نفس الشبكة. للربط: افتح الإقران هنا، واكتب الـ6 أرقام في التطبيق.", 11.5f))
+        devicesEmpty = Ui.label(this, "مفيش أجهزة مربوطة لسه.")
+        card.addView(devicesEmpty)
+        devicesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(devicesContainer)
+        return card
+    }
+
+    private fun openPairingDialog() {
+        if (!ServerService.isRunning()) {
+            toast("شغّل الخادم الأول")
+            return
+        }
+        val code = Store.openPairing()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        box.addView(TextView(this).apply {
+            text = code
+            setTextColor(Color.WHITE)
+            textSize = 40f
+            letterSpacing = 0.25f
+            gravity = Gravity.CENTER
+            typeface = Typeface.MONOSPACE
+        })
+        box.addView(Ui.label(this, "اكتب الرقم ده في تطبيق الكلاينت. صالح 5 دقايق ولجهاز واحد بس.", 11.5f).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        })
+        AlertDialog.Builder(this)
+            .setTitle("إقران جهاز")
+            .setView(box)
+            .setPositiveButton("قفل الإقران") { _, _ ->
+                Store.closePairing()
+                toast("الإقران اتقفل")
+            }
+            .setNegativeButton("تم") { _, _ -> refreshDevices() }
+            .show()
+        refreshDevices()
+    }
+
+    private fun refreshDevices(force: Boolean = false) {
+        if (!::devicesContainer.isInitialized) return
+        val container = devicesContainer
+        val empty = devicesEmpty
+        val devices = Store.devices()
+        val signature = devices.joinToString("|") { it.id + ":" + it.lastSeen }
+        if (!force && signature == devicesSignature) return
+        devicesSignature = signature
+        empty.visibility = if (devices.isEmpty()) View.VISIBLE else View.GONE
+        container.removeAllViews()
+        devices.forEach { device ->
+            val row = Ui.rowBox(this)
+            val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            column.addView(TextView(this).apply {
+                text = device.name
+                setTextColor(Color.WHITE)
+                textSize = 13.5f
+                setTypeface(typeface, Typeface.BOLD)
+            })
+            column.addView(TextView(this).apply {
+                text = "اتضاف " + Fmt.ago(device.createdAt) +
+                    (if (device.lastSeen > 0L) " · آخر استخدام " + Fmt.ago(device.lastSeen) else "")
+                setTextColor(Color.parseColor(Ui.MUTED))
+                textSize = 11f
+            })
+            row.addView(column, Ui.weight())
+            row.addView(Ui.button(this, "إزالة", Ui.RED).apply {
+                textSize = 12f
+                setOnClickListener {
+                    Store.removeDevice(device.id)
+                    toast("تم إزالة " + device.name)
+                    refreshDevices(true)
+                }
+            })
+            container.addView(row)
         }
     }
 
@@ -727,6 +826,7 @@ class MainActivity : AppCompatActivity() {
         val viewers = ServerService.viewers()
         clientsEmpty.visibility = if (viewers.isEmpty()) View.VISIBLE else View.GONE
         clientRows.set(viewers)
+        refreshDevices()
     }
 
     private fun refreshMedia() {

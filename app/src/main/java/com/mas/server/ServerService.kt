@@ -86,6 +86,9 @@ class ServerService : Service() {
             lastError = e.message ?: e.javaClass.simpleName
         }
 
+        if (engine.isRunning()) {
+            Beacon.start(applicationContext, engine.activePort, Store.config().siteTitle)
+        }
         updateNotification()
         handler.removeCallbacks(ticker)
         handler.postDelayed(ticker, 5000L)
@@ -108,6 +111,7 @@ class ServerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun shutdown() {
+        Beacon.stop()
         runCatching { server?.stop() }
         releaseLocks()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {

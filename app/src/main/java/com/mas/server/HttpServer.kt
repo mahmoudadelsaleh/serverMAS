@@ -3,6 +3,7 @@ package com.mas.server
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.InputStream
@@ -248,6 +249,16 @@ class HttpServer(private val context: Context) {
             return
         }
 
+        if (req.path == "/api/info") {
+            sendJson(out, 200, serverInfoJson())
+            return
+        }
+
+        if (req.path == "/api/pair" && req.method == "POST") {
+            pairDevice(req, out)
+            return
+        }
+
         if (req.path == "/favicon.ico") {
             sendStatus(out, 204, "No Content")
             return
@@ -294,10 +305,16 @@ class HttpServer(private val context: Context) {
             return
         }
 
-        val user = session?.username
-        val isAdmin = session?.isAdmin == true
+        // The header is for JSON calls; a media widget can only put it in the URL.
+        val tokenHeader = (req.headers["x-mas-token"] ?: req.query["token"] ?: "").trim()
+        val device = if (tokenHeader.isEmpty()) null else Store.deviceByToken(tokenHeader)
+        if (device != null) Store.touchDevice(device.id)
 
-        if (cfg.requireAuth && session == null) {
+        val user = session?.username ?: if (device != null) GUEST else null
+        val isAdmin = session?.isAdmin == true
+        val loggedIn = session != null || device != null
+
+        if (cfg.requireAuth && !loggedIn) {
             when {
                 req.path.startsWith("/api/") -> sendJson(out, 401, "{\"error\":\"login\"}")
                 req.path == "/d" -> sendHtml(out, 403, Portal.messagePage("محتاج تسجيل دخول", "ارجع للصفحة الرئيسية وسجّل الدخول الأول.", "403"))
@@ -316,29 +333,65 @@ class HttpServer(private val context: Context) {
         touch(req, address, user ?: GUEST, isAdmin)
 
         when {
+            req.path == "/api/devices" -> {
+                if (!isAdmin) {
+                    sendJson(out, 403, "{\"error\":\"forbidden\"}")
+                    return
+                }
+                sendJson(out, 200, devicesJson())
+                return
+            }
+            req.path == "/api/devices/remove" && req.method == "POST" -> {
+                if (!isAdmin) {
+                    sendJson(out, 403, "{\"error\":\"forbidden\"}")
+                    return
+                }
+                val body = runCatching { JSONObject(req.body) }.getOrNull()
+                Store.removeDevice(body?.optString("id", "").orEmpty())
+                sendJson(out, 200, "{\"ok\":true}")
+                return
+            }
+            req.path == "/api/pairing/open" && req.method == "POST" -> {
+                if (!isAdmin) {
+                    sendJson(out, 403, "{\"error\":\"forbidden\"}")
+                    return
+                }
+                Store.openPairing()
+                sendJson(out, 200, pairingJson())
+                return
+            }
+            req.path == "/api/pairing/close" && req.method == "POST" -> {
+                if (!isAdmin) {
+                    sendJson(out, 403, "{\"error\":\"forbidden\"}")
+                    return
+                }
+                Store.closePairing()
+                sendJson(out, 200, pairingJson())
+                return
+            }
             req.path == "/api/version" -> {
                 sendJson(out, 200, "{\"version\":" + Store.version.get() + "}")
                 return
             }
             req.path == "/api/site" -> {
-                val visible = Store.media().filter { canAccess(it, user, isAdmin, session != null) }
+                val visible = Store.media().filter { canAccess(it, user, isAdmin, loggedIn) }
                 sendJson(out, 200, Portal.siteJson(cfg, user ?: GUEST, isAdmin, visible))
                 return
             }
             req.path == "/api/browse" -> {
-                browse(req, out, cfg, user, isAdmin, session != null)
+                browse(req, out, cfg, user, isAdmin, loggedIn)
                 return
             }
             req.path == "/d" -> {
-                serveDocument(req, out, isHead, user, isAdmin, session != null)
+                serveDocument(req, out, isHead, user, isAdmin, loggedIn)
                 return
             }
             req.path.startsWith("/media/") -> {
-                serveMedia(req, out, isHead, user, isAdmin, session != null)
+                serveMedia(req, out, isHead, user, isAdmin, loggedIn)
                 return
             }
             req.path.startsWith("/site/") -> {
-                serveSite(req, out, isHead, user, isAdmin, session != null)
+                serveSite(req, out, isHead, user, isAdmin, loggedIn)
                 return
             }
             req.path == "/" || req.path == "/index.html" || req.path == "/f" -> {
@@ -350,6 +403,63 @@ class HttpServer(private val context: Context) {
                 return
             }
         }
+    }
+
+
+    // --------------------------------------------------------------- pairing
+
+    private fun serverInfoJson(): String = JSONObject()
+        .put("app", "mas-server")
+        .put("name", Store.config().siteTitle)
+        .put("version", SERVER_VERSION)
+        .put("port", activePort)
+        .put("pairing", Store.pairingOpen())
+        .toString()
+
+    private fun pairingJson(): String = JSONObject()
+        .put("open", Store.pairingOpen())
+        .put("code", if (Store.pairingOpen()) Store.pairCode() else "")
+        .put("seconds", Store.pairingSecondsLeft())
+        .toString()
+
+    private fun devicesJson(): String {
+        val array = org.json.JSONArray()
+        Store.devices().forEach { device ->
+            array.put(
+                JSONObject()
+                    .put("id", device.id)
+                    .put("name", device.name)
+                    .put("createdAt", device.createdAt)
+                    .put("lastSeen", device.lastSeen)
+            )
+        }
+        return JSONObject().put("devices", array).put("pairing", pairingJson()).toString()
+    }
+
+    /** A phone reads the 6 digits from his screen and swaps them for a long lived token. */
+    private fun pairDevice(req: Request, out: OutputStream) {
+        val body = runCatching { JSONObject(req.body) }.getOrNull()
+        val code = body?.optString("code", "").orEmpty().trim()
+        val name = body?.optString("name", "").orEmpty().trim()
+        if (!Store.pairingOpen()) {
+            sendJson(out, 403, "{\"error\":\"closed\"}")
+            return
+        }
+        if (!Store.checkPairCode(code)) {
+            sendJson(out, 403, "{\"error\":\"code\"}")
+            return
+        }
+        val device = Store.addDevice(name)
+        // One phone per code, so a code read over someone's shoulder is worth nothing.
+        Store.closePairing()
+        val json = JSONObject()
+            .put("token", device.token)
+            .put("deviceId", device.id)
+            .put("name", device.name)
+            .put("server", Store.config().siteTitle)
+            .put("port", activePort)
+            .toString()
+        sendJson(out, 200, json)
     }
 
     // -------------------------------------------------------------- browsing
