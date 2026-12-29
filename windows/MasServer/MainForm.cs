@@ -21,6 +21,7 @@ namespace MasServer
 
         private ListView shareList;
         private ListView deviceList;
+        private ListView requestList;
         private Label statusLabel;
         private Label urlLabel;
         private Label pairLabel;
@@ -41,6 +42,11 @@ namespace MasServer
 
             BuildUi();
             Render();
+
+            System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
+            clock.Interval = 2000;
+            clock.Tick += delegate { RefreshPairLabel(); RefreshRequests(); };
+            clock.Start();
             FormClosing += delegate { StopServer(); };
         }
 
@@ -160,7 +166,7 @@ namespace MasServer
             shares.Controls.Add(remove);
             body.Controls.Add(shares);
 
-            Panel pair = MakeCard("الأجهزة الموصولة", 220);
+            Panel pair = MakeCard("الأجهزة الموصولة", 340);
             pairLabel = new Label();
             pairLabel.Text = "اضغط إقران جهاز واكتب ال6 أرقام في التطبيق.";
             pairLabel.ForeColor = Muted;
@@ -176,15 +182,39 @@ namespace MasServer
             revoke.Location = new Point(144, 60);
             revoke.Click += delegate { RevokeDevice(); };
             pair.Controls.Add(revoke);
+            requestList = new ListView();
+            requestList.View = View.Details;
+            requestList.FullRowSelect = true;
+            requestList.BackColor = Color.FromArgb(24, 32, 20);
+            requestList.ForeColor = Color.FromArgb(255, 228, 189);
+            requestList.BorderStyle = BorderStyle.None;
+            requestList.Location = new Point(14, 102);
+            requestList.Width = 820;
+            requestList.Height = 74;
+            requestList.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            requestList.Columns.Add("طلب إقران من", 420);
+            requestList.Columns.Add("الوقت", 200);
+            pair.Controls.Add(requestList);
+            Button approve = MakeButton("موافقة", Green);
+            approve.Width = 100;
+            approve.Location = new Point(14, 182);
+            approve.Click += delegate { ApproveRequest(); };
+            pair.Controls.Add(approve);
+            Button deny = MakeButton("رفض", Danger);
+            deny.Width = 100;
+            deny.Location = new Point(124, 182);
+            deny.Click += delegate { RejectRequest(); };
+            pair.Controls.Add(deny);
+
             deviceList = new ListView();
             deviceList.View = View.Details;
             deviceList.FullRowSelect = true;
             deviceList.BackColor = CardAlt;
             deviceList.ForeColor = TextColor;
             deviceList.BorderStyle = BorderStyle.None;
-            deviceList.Location = new Point(14, 102);
+            deviceList.Location = new Point(14, 224);
             deviceList.Width = 820;
-            deviceList.Height = 100;
+            deviceList.Height = 96;
             deviceList.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             deviceList.Columns.Add("الجهاز", 300);
             deviceList.Columns.Add("اتضاف", 240);
@@ -231,6 +261,8 @@ namespace MasServer
             }
             deviceList.EndUpdate();
 
+            RefreshRequests();
+
             bool running = server.Running;
             statusLabel.Text = running ? "الخادم يعمل" : "الخادم متوقف";
             statusLabel.ForeColor = running ? Color.FromArgb(110, 231, 183) : Muted;
@@ -239,6 +271,53 @@ namespace MasServer
             urlLabel.Text = running ? "http://" + Beacon.LocalIp() + ":" + config.Port : "الخادم متوقف";
             if (HttpServer.PairingOpen) pairLabel.Text = "كود الإقران: " + HttpServer.CurrentCode + " (صالح 5 دقايق)";
             else pairLabel.Text = "اضغط إقران جهاز واكتب ال6 أرقام في التطبيق.";
+        }
+
+
+        private void ApproveRequest()
+        {
+            if (requestList.SelectedItems.Count == 0)
+            {
+                MessageBox.Show(this, "اختار الطلب من الليستة الأول.", "MAS Server");
+                return;
+            }
+            PairRequest request = requestList.SelectedItems[0].Tag as PairRequest;
+            if (request == null) return;
+            PairRequests.Approve(request.Id);
+            Render();
+        }
+
+        private void RejectRequest()
+        {
+            if (requestList.SelectedItems.Count == 0) return;
+            PairRequest request = requestList.SelectedItems[0].Tag as PairRequest;
+            if (request == null) return;
+            PairRequests.Reject(request.Id);
+            Render();
+        }
+
+        private void RefreshRequests()
+        {
+            if (requestList == null) return;
+            int count = PairRequests.Pending().Count;
+            if (count == requestList.Items.Count) return;
+            requestList.BeginUpdate();
+            requestList.Items.Clear();
+            foreach (PairRequest request in PairRequests.Pending())
+            {
+                ListViewItem row = new ListViewItem(request.Name);
+                row.SubItems.Add(new DateTime(request.CreatedAt * TimeSpan.TicksPerMillisecond).ToString("HH:mm"));
+                row.Tag = request;
+                requestList.Items.Add(row);
+            }
+            requestList.EndUpdate();
+        }
+
+        private void RefreshPairLabel()
+        {
+            if (pairLabel == null) return;
+            if (HttpServer.PairingOpen) pairLabel.Text = "كود الإقران: " + HttpServer.CurrentCode + " · صالح 5 دقايق";
+            else if (pairLabel.Text.StartsWith("كود الإقران")) pairLabel.Text = "اضغط إقران جهاز واكتب ال6 أرقام في التطبيق.";
         }
 
         private void ToggleServer()

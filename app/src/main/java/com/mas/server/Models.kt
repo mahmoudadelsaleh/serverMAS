@@ -19,6 +19,16 @@ data class PairedDevice(
     var lastSeen: Long = 0L
 )
 
+/** A client asking to be let in; the owner approves or rejects it on the server screen. */
+class PairRequest(
+    val id: String,
+    val name: String,
+    val createdAt: Long
+) {
+    @Volatile var state: String = "pending"
+    @Volatile var token: String = ""
+}
+
 data class UserAccount(
     val username: String,
     val password: String,

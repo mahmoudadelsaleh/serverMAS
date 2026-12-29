@@ -153,6 +153,53 @@ object Store {
         }
     }
 
+
+    // ------------------------------------------------------- pairing requests
+
+    private val pairRequests = LinkedHashMap<String, PairRequest>()
+
+    fun requestPair(name: String): PairRequest = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        pairRequests.entries.removeAll { now - it.value.createdAt > PAIR_WINDOW_MS }
+        val request = PairRequest(
+            id = java.util.UUID.randomUUID().toString().replace("-", "").take(12),
+            name = name.trim().ifEmpty { "جهاز" }.take(40),
+            createdAt = now
+        )
+        pairRequests[request.id] = request
+        request
+    }
+
+    fun pendingPairs(): List<PairRequest> = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        pairRequests.values.filter { it.state == "pending" && now - it.createdAt <= PAIR_WINDOW_MS }
+    }
+
+    fun pairStatus(id: String): PairRequest? = synchronized(lock) { pairRequests[id] }
+
+    fun approvePair(id: String): PairRequest? = synchronized(lock) {
+        val request = pairRequests[id] ?: return null
+        if (request.state != "pending") return request
+        val device = PairedDevice(
+            id = java.util.UUID.randomUUID().toString().replace("-", "").take(10),
+            name = request.name,
+            token = randomToken(),
+            createdAt = System.currentTimeMillis()
+        )
+        deviceList.add(device)
+        request.state = "approved"
+        request.token = device.token
+        bumpAndSave()
+        request
+    }
+
+    fun rejectPair(id: String) {
+        synchronized(lock) {
+            val request = pairRequests[id] ?: return
+            request.state = "rejected"
+        }
+    }
+
     // --------------------------------------------------------------- pairing
 
     /** The 6 digits he reads out loud; they only exist while the pairing window is open. */

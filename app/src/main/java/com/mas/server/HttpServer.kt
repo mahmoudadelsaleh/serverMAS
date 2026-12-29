@@ -258,6 +258,33 @@ class HttpServer(private val context: Context) {
             return
         }
 
+        if (req.path == "/api/pair/request" && req.method == "POST") {
+            val body = runCatching { JSONObject(req.body) }.getOrNull()
+            val request = Store.requestPair(body?.optString("name", "").orEmpty())
+            val json = JSONObject()
+                .put("id", request.id)
+                .put("state", request.state)
+                .put("seconds", 300)
+            sendJson(out, 200, json.toString())
+            return
+        }
+
+        if (req.path == "/api/pair/status") {
+            val request = Store.pairStatus(req.query["id"].orEmpty())
+            if (request == null) {
+                sendJson(out, 404, "{\"error\":\"missing\"}")
+                return
+            }
+            val json = JSONObject().put("state", request.state).put("name", request.name)
+            if (request.state == "approved") {
+                json.put("token", request.token)
+                    .put("server", Store.config().siteTitle)
+                    .put("port", activePort)
+            }
+            sendJson(out, 200, json.toString())
+            return
+        }
+
         if (req.path == "/api/pair" && req.method == "POST") {
             pairDevice(req, out)
             return
@@ -1360,7 +1387,7 @@ class HttpServer(private val context: Context) {
     }
 
     companion object {
-        const val SERVER_VERSION = "2.4.1"
+        const val SERVER_VERSION = "2.5.0"
         private const val MAX_CHUNK_BYTES = 4 * 1024 * 1024
         const val GUEST = "زائر"
         private const val HIDDEN_FOLDER = "مجلد"

@@ -150,7 +150,7 @@ namespace MasClient
             Controls.Add(state);
 
             ok = new Button();
-            ok.Text = "ربط";
+            ok.Text = "طلب إقران";
             ok.Width = 110;
             ok.Height = 34;
             ok.Location = new Point(296, 190);
@@ -181,11 +181,96 @@ namespace MasClient
         private void Pair()
         {
             string digits = code.Text.Trim();
-            if (digits.Length < 4)
+            if (digits.Length >= 4)
             {
-                state.Text = "اكتب الأرقام كاملة.";
+                PairWithCode(digits);
                 return;
             }
+            RequestAccess();
+        }
+
+        private void RequestAccess()
+        {
+            ok.Enabled = false;
+            state.ForeColor = Color.FromArgb(142, 166, 200);
+            state.Text = "بنبعت الطلب...";
+            string name = device.Text.Trim();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Dictionary<string, object> body = new Dictionary<string, object>();
+                body["name"] = name;
+                Api.Reply reply = Api.Post(baseUrl, "/api/pair/request", null, body);
+                string id = Api.Str(reply.Body, "id");
+                try
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        if (!reply.Ok || id.Length == 0)
+                        {
+                            ok.Enabled = true;
+                            state.Text = "مش قادر أبعت الطلب.";
+                            return;
+                        }
+                        state.Text = "في انتظار موافقة صاحب الخادم على الشاشة...";
+                        Poll(id, 0);
+                    }));
+                }
+                catch (Exception)
+                {
+                }
+            });
+        }
+
+        private void Poll(string id, int tries)
+        {
+            if (tries > 90 || IsDisposed)
+            {
+                ok.Enabled = true;
+                state.Text = "الطلب انتهت مدته.";
+                return;
+            }
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Thread.Sleep(2000);
+                Api.Reply reply = Api.Get(baseUrl, "/api/pair/status?id=" + Uri.EscapeDataString(id), null);
+                string step = Api.Str(reply.Body, "state");
+                try
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        if (IsDisposed) return;
+                        if (step == "approved")
+                        {
+                            Token = Api.Str(reply.Body, "token");
+                            string server = Api.Str(reply.Body, "server");
+                            if (server.Length > 0) ServerName = server;
+                            if (Token.Length == 0)
+                            {
+                                ok.Enabled = true;
+                                state.Text = "الرد ناقص، جرّب تاني.";
+                                return;
+                            }
+                            DialogResult = DialogResult.OK;
+                            Close();
+                            return;
+                        }
+                        if (step == "rejected")
+                        {
+                            ok.Enabled = true;
+                            state.Text = "الخادم رفض طلب الإقران.";
+                            return;
+                        }
+                        Poll(id, tries + 1);
+                    }));
+                }
+                catch (Exception)
+                {
+                }
+            });
+        }
+
+        private void PairWithCode(string digits)
+        {
             ok.Enabled = false;
             state.Text = "بنربط...";
             state.ForeColor = Color.FromArgb(142, 166, 200);
@@ -216,7 +301,7 @@ namespace MasClient
                             return;
                         }
                         string kind = reply.Error;
-                        if (kind == "closed") state.Text = "الإقران مقفول. اضغط فتح الإقران على الموبايل الأول.";
+                        if (kind == "closed") state.Text = "الإقران مقفول. جرّب طلب إقران.";
                         else if (kind == "code") state.Text = "الأرقام غلط.";
                         else state.Text = "الربط فشل (" + reply.Code + ").";
                     }));

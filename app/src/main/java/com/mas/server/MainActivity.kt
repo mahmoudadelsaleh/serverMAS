@@ -47,6 +47,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var clientsEmpty: TextView
     private lateinit var devicesContainer: LinearLayout
     private lateinit var devicesEmpty: TextView
+    private lateinit var pairCodeLabel: TextView
+    private lateinit var pairRequestsContainer: LinearLayout
+    private var pairRequestsSignature: String = ""
     private lateinit var mediaContainer: LinearLayout
     private lateinit var mediaEmpty: TextView
     private lateinit var usersContainer: LinearLayout
@@ -396,11 +399,65 @@ class MainActivity : AppCompatActivity() {
         })
         card.addView(header)
         card.addView(Ui.label(this, "أي موبايل عليه تطبيق MAS Client بيلاقي الخادم لوحده على نفس الشبكة. للربط: افتح الإقران هنا، واكتب الـ6 أرقام في التطبيق.", 11.5f))
+        pairCodeLabel = Ui.label(this, "", 15f, Ui.TEXT).apply {
+            setPadding(0, dp(8), 0, dp(2))
+            visibility = View.GONE
+        }
+        card.addView(pairCodeLabel)
+        pairRequestsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(pairRequestsContainer)
         devicesEmpty = Ui.label(this, "مفيش أجهزة مربوطة لسه.")
         card.addView(devicesEmpty)
         devicesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         card.addView(devicesContainer)
         return card
+    }
+
+
+    private fun refreshPairRequests() {
+        if (!::pairRequestsContainer.isInitialized) return
+        val pending = Store.pendingPairs()
+        val signature = pending.joinToString("|") { it.id }
+        if (signature == pairRequestsSignature) return
+        pairRequestsSignature = signature
+        pairRequestsContainer.removeAllViews()
+        pending.forEach { request ->
+            val row = Ui.rowBox(this)
+            val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            column.addView(TextView(this).apply {
+                text = "طلب إقران من: " + request.name
+                setTextColor(Color.WHITE)
+                textSize = 13.5f
+                setTypeface(typeface, Typeface.BOLD)
+            })
+            column.addView(TextView(this).apply {
+                text = "لو مش عارفه، ارفض الطلب."
+                setTextColor(Color.parseColor(Ui.MUTED))
+                textSize = 11f
+            })
+            row.addView(column, Ui.weight())
+            row.addView(Ui.button(this, "موافقة", "#0F766E").apply {
+                textSize = 12f
+                setOnClickListener {
+                    Store.approvePair(request.id)
+                    toast("تمت الموافقة على " + request.name)
+                    pairRequestsSignature = ""
+                    refreshPairRequests()
+                    refreshDevices(true)
+                }
+            })
+            row.addView(Ui.gap(this, 6))
+            row.addView(Ui.button(this, "رفض", Ui.RED).apply {
+                textSize = 12f
+                setOnClickListener {
+                    Store.rejectPair(request.id)
+                    toast("تم رفض الطلب")
+                    pairRequestsSignature = ""
+                    refreshPairRequests()
+                }
+            })
+            pairRequestsContainer.addView(row)
+        }
     }
 
     private fun openPairingDialog() {
@@ -436,6 +493,7 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("تم") { _, _ -> refreshDevices() }
             .show()
         refreshDevices()
+        refreshPairRequests()
     }
 
     private fun refreshDevices(force: Boolean = false) {
@@ -864,7 +922,16 @@ class MainActivity : AppCompatActivity() {
         val viewers = ServerService.viewers()
         clientsEmpty.visibility = if (viewers.isEmpty()) View.VISIBLE else View.GONE
         clientRows.set(viewers)
+        if (::pairCodeLabel.isInitialized) {
+            if (Store.pairingOpen()) {
+                pairCodeLabel.text = "كود الإقران: " + Store.pairCode() + "  (صالح " + Store.pairingSecondsLeft() / 60 + ":" + String.format("%02d", Store.pairingSecondsLeft() % 60) + ")"
+                pairCodeLabel.visibility = View.VISIBLE
+            } else {
+                pairCodeLabel.visibility = View.GONE
+            }
+        }
         refreshDevices()
+        refreshPairRequests()
     }
 
     private fun refreshMedia() {

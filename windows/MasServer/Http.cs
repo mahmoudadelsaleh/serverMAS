@@ -205,6 +205,43 @@ namespace MasServer
             bool head = request.Method == "HEAD";
 
             if (request.Path == "/api/info") { SendJson(stream, 200, InfoJson()); return; }
+            if (request.Path == "/api/pair/request" && request.Method == "POST")
+            {
+                string name = "";
+                try
+                {
+                    Dictionary<string, object> map = J.DeserializeObject(Encoding.UTF8.GetString(request.Body)) as Dictionary<string, object>;
+                    if (map != null && map.ContainsKey("name")) name = Convert.ToString(map["name"]);
+                }
+                catch (Exception) { }
+                PairRequest asked = PairRequests.Create(name);
+                SendJson(stream, 200, J.Serialize(new Dictionary<string, object>
+                {
+                    { "id", asked.Id }, { "state", asked.State }, { "seconds", 300 }
+                }));
+                return;
+            }
+
+            if (request.Path == "/api/pair/status")
+            {
+                PairRequest asked = PairRequests.Get(Get(request, "id"));
+                if (asked == null)
+                {
+                    SendJson(stream, 404, "{\"error\":\"missing\"}");
+                    return;
+                }
+                Dictionary<string, object> map = new Dictionary<string, object>();
+                map["state"] = asked.State;
+                map["name"] = asked.Name;
+                if (asked.State == "approved")
+                {
+                    map["token"] = asked.Token;
+                    map["server"] = Store.Current.SiteTitle;
+                    map["port"] = Port;
+                }
+                SendJson(stream, 200, J.Serialize(map));
+                return;
+            }
             if (request.Path == "/api/pair" && request.Method == "POST") { Pair(request, stream); return; }
             if (request.Path == "/api/version") { SendJson(stream, 200, "{\"version\":" + Store.Revision + "}"); return; }
             if (request.Path == "/favicon.ico") { Write(stream, 204, "text/plain", new byte[0]); return; }

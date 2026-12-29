@@ -3,6 +3,7 @@ package com.mas.client
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -13,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -267,30 +269,99 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(UiKit.dp(this@MainActivity, 20), UiKit.dp(this@MainActivity, 6), UiKit.dp(this@MainActivity, 20), 0)
         }
-        box.addView(UiKit.label(this, "افتح الإقران في تطبيق الخادم واكتب الـ6 أرقام هنا.", 12f))
-        val code = UiKit.field(this, "123456", InputType.TYPE_CLASS_NUMBER).apply {
-            textSize = 22f
-            gravity = Gravity.CENTER
-            letterSpacing = 0.3f
-        }
-        box.addView(code)
+        box.addView(UiKit.label(this, "دوس طلب إقران، وهتلاقي طلبك على شاشة الخادم بموافقة أو رفض.", 12f))
         val name = UiKit.field(this, "اسم الجهاز", InputType.TYPE_CLASS_TEXT).apply {
             setText(android.os.Build.MODEL ?: "موبايل")
         }
         box.addView(name)
+        box.addView(UiKit.label(this, "أو اكتب كود الإقران لو ظاهر على الشاشة:", 11.5f).apply {
+            setPadding(0, UiKit.dp(this@MainActivity, 10), 0, 0)
+        })
+        val code = UiKit.field(this, "123456", InputType.TYPE_CLASS_NUMBER).apply {
+            textSize = 20f
+            gravity = Gravity.CENTER
+            letterSpacing = 0.3f
+        }
+        box.addView(code)
         AlertDialog.Builder(this)
             .setTitle("ربط مع " + serverName)
             .setView(box)
-            .setPositiveButton("ربط") { _, _ ->
+            .setPositiveButton("طلب إقران") { _, _ ->
+                requestPair(base, serverName, name.text.toString().trim())
+            }
+            .setNeutralButton("ربط بالكود") { _, _ ->
                 val digits = code.text.toString().trim()
                 if (digits.length < 4) {
                     toast("اكتب الأرقام كاملة")
-                    return@setPositiveButton
+                    return@setNeutralButton
                 }
                 doPair(base, serverName, digits, name.text.toString().trim())
             }
             .setNegativeButton("إلغاء", null)
             .show()
+    }
+
+    /** Asks the server for access and waits for the owner to approve it on his screen. */
+    private fun requestPair(base: String, serverName: String, deviceName: String) {
+        val progress = AlertDialog.Builder(this)
+            .setTitle("في انتظار الموافقة")
+            .setMessage("اطلب من صاحب الخادم يدوس «موافقة» على شاشة الخادم.")
+            .setNegativeButton("إلغاء", null)
+            .create()
+        progress.show()
+
+        io.execute {
+            val reply = Api.post(base, "/api/pair/request", null, JSONObject().put("name", deviceName))
+            val id = reply.body?.optString("id").orEmpty()
+            handler.post {
+                if (reply.code !in 200..299 || id.isEmpty()) {
+                    progress.dismiss()
+                    toast("مش قادر أبعت الطلب")
+                    return@post
+                }
+                pollPair(progress, base, serverName, deviceName, id, 0)
+            }
+        }
+    }
+
+    private fun pollPair(progress: AlertDialog, base: String, serverName: String, deviceName: String, id: String, tries: Int) {
+        if (tries > 90 || isFinishing) {
+            runCatching { progress.dismiss() }
+            toast("الطلب انتهت مدته. جرّب تاني.")
+            return
+        }
+        handler.postDelayed({
+            io.execute {
+                val reply = Api.get(base, "/api/pair/status?id=" + Uri.encode(id), null)
+                handler.post {
+                    val state = reply.body?.optString("state").orEmpty()
+                    when (state) {
+                        "approved" -> {
+                            runCatching { progress.dismiss() }
+                            val token = reply.body?.optString("token").orEmpty()
+                            if (token.isEmpty()) {
+                                toast("الرد ناقص، جرّب تاني")
+                                return@post
+                            }
+                            val saved = ClientStore.Server(
+                                id = base,
+                                name = reply.body?.optString("server").orEmpty().ifEmpty { serverName },
+                                base = base,
+                                token = token,
+                                pairedAt = System.currentTimeMillis()
+                            )
+                            ClientStore.save(this, saved)
+                            openLibrary(saved)
+                        }
+                        "rejected" -> {
+                            runCatching { progress.dismiss() }
+                            toast("الخادم رفض طلب الإقران")
+                        }
+                        else -> pollPair(progress, base, serverName, deviceName, id, tries + 1)
+                    }
+                }
+            }
+        }, 2000L)
     }
 
     private fun doPair(base: String, serverName: String, code: String, deviceName: String) {
