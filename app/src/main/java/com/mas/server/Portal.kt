@@ -475,7 +475,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
   <div class="upbox" id="upbox"></div>
   <div id="content"></div>
 </main>
-<footer><b>${esc(cfg.siteTitle)}</b> · بيتشغل من الموبايل على الشبكة المحلية</footer>
+<footer><b>${esc(cfg.siteTitle)}</b> · بيتشغل من الموبايل على الشبكة المحلية · المطور: محمود عادل</footer>
 
 <div class="dropov" id="dropov"><div class="box">سيب الملفات هنا للرفع</div></div>
 <div class="ov" id="ov" hidden>

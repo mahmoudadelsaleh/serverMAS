@@ -109,6 +109,16 @@ namespace MasClient
             statusLabel.Width = 320;
             header.Controls.Add(statusLabel);
 
+            Button about = MakeButton("عن البرنامج", Color.FromArgb(30, 41, 59));
+            about.Width = 110;
+            about.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            about.Location = new Point(700, 14);
+            about.Click += delegate
+            {
+                MessageBox.Show(this, "MAS Client\n\nالمطور: محمود عادل", "عن البرنامج");
+            };
+            header.Controls.Add(about);
+
             Controls.Add(header);
         }
 

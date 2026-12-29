@@ -155,6 +155,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(buildSectionsCard())
         root.addView(buildAccountsCard())
         root.addView(buildSettingsCard())
+        root.addView(buildAboutCard())
 
         setContentView(scroll)
         // Keep the focus off the text fields so the keyboard never opens by itself.
@@ -473,6 +474,14 @@ class MainActivity : AppCompatActivity() {
             })
             container.addView(row)
         }
+    }
+
+
+    private fun buildAboutCard(): View {
+        val card = Ui.card(this)
+        card.addView(Ui.sectionTitle(this, "MAS Server"))
+        card.addView(Ui.label(this, "المطور: محمود عادل", 13f, Ui.TEXT))
+        return card
     }
 
     private fun buildLibraryCard(): View {
@@ -836,9 +845,7 @@ class MainActivity : AppCompatActivity() {
 
         tvStatus.text = buildString {
             append(if (running) "الخادم يعمل" else "الخادم متوقف")
-            append(" · المنفذ ").append(port)
-            append("\n").append(if (cfg.requireAuth) "الدخول مطلوب" else "العرض مفتوح")
-            append(" · ").append(if (cfg.allowGuest) "الزائر مسموح" else "الزائر مقفول")
+            append(" · ").append(if (cfg.requireAuth) "الدخول بكلمة سر" else "مفتوح على الشبكة")
             val error = engine?.lastError ?: ServerService.lastError
             if (!error.isNullOrBlank()) append("\nتنبيه: ").append(error)
         }

@@ -185,6 +185,11 @@ class MainActivity : Activity() {
         })
         content.addView(manual)
 
+        content.addView(UiKit.card(this).apply {
+            addView(UiKit.title(this@MainActivity, "MAS Client"))
+            addView(UiKit.label(this@MainActivity, "المطور: محمود عادل", 12.5f, UiKit.TEXT))
+        })
+
         renderFound()
         startDiscovery()
     }
