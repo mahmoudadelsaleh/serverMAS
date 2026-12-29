@@ -30,6 +30,8 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
 
+    private val REQUEST_FILES = 9001
+
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "mas-client-io").apply { isDaemon = true } }
 
@@ -51,10 +53,30 @@ class MainActivity : Activity() {
         showServers()
     }
 
-    private val pickUploads = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNullOrEmpty()) return@registerForActivityResult
-        val engine = uploader ?: return@registerForActivityResult
+    private fun pickUploadsNow() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        runCatching { startActivityForResult(intent, REQUEST_FILES) }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_FILES || resultCode != RESULT_OK || data == null) return
+        val engine = uploader ?: return
+        val uris = ArrayList<Uri>()
+        val clip = data.clipData
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
+        } else {
+            data.data?.let { uris.add(it) }
+        }
         uris.forEach { uri ->
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             val name = queryName(uri) ?: "ملف"
             val size = querySize(uri)
             val job = Uploader.Job(uri, name, "", size)
@@ -615,7 +637,7 @@ class MainActivity : Activity() {
                     buttons.addView(UiKit.button(this, "رفع ملفات", UiKit.GREEN).apply {
                         textSize = 12f
                         layoutParams = UiKit.weight()
-                        setOnClickListener { pickUploads.launch(arrayOf("*/*")) }
+                        setOnClickListener { pickUploadsNow() }
                     })
                     buttons.addView(UiKit.gap(this, 8))
                     buttons.addView(UiKit.button(this, "مجلد جديد", UiKit.DEEP).apply {
