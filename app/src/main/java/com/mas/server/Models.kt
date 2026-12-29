@@ -37,6 +37,8 @@ data class MediaItem(
     val publicAccess: Boolean = false,
     val allowedUsers: Set<String> = emptySet(),
     val isFolder: Boolean = false,
+    /** Clients may add, rename and delete inside this share. Read-only by default. */
+    val writable: Boolean = false,
     /** Display names the teacher approved for entries inside a shared folder. */
     val entryNames: Map<String, String> = emptyMap()
 ) {
@@ -53,7 +55,9 @@ data class ServerConfig(
     var maxUsers: Int = 10,
     var allowGuest: Boolean = true,
     var requireAuth: Boolean = true,
-    var preferredIp: String = ""
+    var preferredIp: String = "",
+    /** An upload that would leave less free space than this is refused. */
+    var minFreeMb: Int = 300
 )
 
 /** One device that has talked to the server in the last few seconds. */

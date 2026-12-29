@@ -910,6 +910,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
                     .put("download", if (folder) "" else "/media/" + item.id + "?dl=1")
                     .put("mime", if (folder) "inode/directory" else Fmt.mimeFor(item.mimeType, item.fileName))
                     .put("orig", if (isAdmin && !folder) item.fileName else "")
+                    .put("writable", folder && item.writable)
             )
         }
         root.put("items", array)

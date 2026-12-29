@@ -43,6 +43,7 @@ class HttpServer(private val context: Context) {
         val query: Map<String, String>,
         val headers: Map<String, String>,
         val body: String,
+        val bodyBytes: ByteArray,
         val target: String
     )
 
@@ -172,7 +173,10 @@ class HttpServer(private val context: Context) {
             if (idx > 0) headers[line.substring(0, idx).trim().lowercase()] = line.substring(idx + 1).trim()
         }
         val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
-        val body = if (contentLength > 0) readBody(input, contentLength.coerceAtMost(64 * 1024)) else ""
+        val rawPathPeek = target.substringBefore('?')
+        val cap = if (rawPathPeek.startsWith("/api/fs/upload/chunk")) MAX_CHUNK_BYTES else 64 * 1024
+        val bodyBytes = if (contentLength > 0) readBytes(input, contentLength.coerceAtMost(cap)) else ByteArray(0)
+        val body = String(bodyBytes, Charsets.UTF_8)
         val rawPath = target.substringBefore('?')
         val path = runCatching { URLDecoder.decode(rawPath, "UTF-8") }.getOrDefault(rawPath)
         val query = LinkedHashMap<String, String>()
@@ -185,7 +189,7 @@ class HttpServer(private val context: Context) {
                 }
             }
         }
-        return Request(method, path, query, headers, body, target)
+        return Request(method, path, query, headers, body, bodyBytes, target)
     }
 
     // ---------------------------------------------------------------- routing
@@ -333,6 +337,34 @@ class HttpServer(private val context: Context) {
         touch(req, address, user ?: GUEST, isAdmin)
 
         when {
+            req.path == "/api/fs/mkdir" && req.method == "POST" -> {
+                fsMkdir(req, out, user, isAdmin, loggedIn, device)
+                return
+            }
+            req.path == "/api/fs/rename" && req.method == "POST" -> {
+                fsRename(req, out, user, isAdmin, loggedIn, device)
+                return
+            }
+            req.path == "/api/fs/delete" && req.method == "POST" -> {
+                fsDelete(req, out, user, isAdmin, loggedIn, device)
+                return
+            }
+            req.path == "/api/fs/upload/init" && req.method == "POST" -> {
+                fsUploadInit(req, out, user, isAdmin, loggedIn, device)
+                return
+            }
+            req.path == "/api/fs/upload/chunk" && req.method == "POST" -> {
+                fsUploadChunk(req, out, user, isAdmin, loggedIn, device)
+                return
+            }
+            req.path == "/api/fs/upload/status" -> {
+                fsUploadStatus(req, out)
+                return
+            }
+            req.path == "/api/fs/upload/finish" && req.method == "POST" -> {
+                fsUploadFinish(req, out, user, isAdmin, loggedIn, device)
+                return
+            }
             req.path == "/api/devices" -> {
                 if (!isAdmin) {
                     sendJson(out, 403, "{\"error\":\"forbidden\"}")
@@ -405,6 +437,272 @@ class HttpServer(private val context: Context) {
         }
     }
 
+
+
+    // ------------------------------------------------------------ write access
+
+    private data class FsTarget(val share: MediaItem, val treeUri: Uri, val docId: String)
+
+    /** Every write goes through here: a writable share, a paired device, and a write grant. */
+    private fun fsTarget(req: Request, out: OutputStream, user: String?, isAdmin: Boolean, loggedIn: Boolean, device: PairedDevice?, needsDir: Boolean): FsTarget? {
+        val share = Store.findMedia(req.query["s"].orEmpty())
+        if (share == null || !share.isFolder) {
+            sendJson(out, 404, "{\"error\":\"missing\"}")
+            return null
+        }
+        if (!share.writable) {
+            sendJson(out, 403, "{\"error\":\"readonly\"}")
+            return null
+        }
+        if (device == null && !isAdmin) {
+            sendJson(out, 403, "{\"error\":\"token\"}")
+            return null
+        }
+        if (!canAccess(share, user, isAdmin, loggedIn)) {
+            sendJson(out, 403, "{\"error\":\"forbidden\"}")
+            return null
+        }
+        val treeUri = Uri.parse(share.uriString)
+        if (!Documents.hasWriteGrant(context, treeUri)) {
+            sendJson(out, 409, "{\"error\":\"nogrant\"}")
+            return null
+        }
+        val rootDocId = runCatching { Documents.rootDocId(treeUri) }.getOrNull() ?: run {
+            sendJson(out, 500, "{\"error\":\"tree\"}")
+            return null
+        }
+        val token = req.query["t"]
+        val docId = if (token.isNullOrBlank()) rootDocId else Tokens.open(token)
+        if (docId == null) {
+            sendJson(out, 404, "{\"error\":\"missing\"}")
+            return null
+        }
+        val entry = runCatching { Documents.entry(context, treeUri, docId) }.getOrNull()
+        if (entry == null || (needsDir && !entry.isDir)) {
+            sendJson(out, 404, "{\"error\":\"missing\"}")
+            return null
+        }
+        return FsTarget(share, treeUri, docId)
+    }
+
+    private fun fsMkdir(req: Request, out: OutputStream, user: String?, isAdmin: Boolean, loggedIn: Boolean, device: PairedDevice?) {
+        val target = fsTarget(req, out, user, isAdmin, loggedIn, device, true) ?: return
+        val body = runCatching { JSONObject(req.body) }.getOrNull()
+        val wanted = body?.optString("name", "").orEmpty().trim()
+        if (wanted.isEmpty() || wanted.contains('/') || wanted == "." || wanted == "..") {
+            sendJson(out, 400, "{\"error\":\"name\"}")
+            return
+        }
+        val existing = Documents.children(context, target.treeUri, target.docId).map { it.name }
+        val name = Documents.freeName(existing, wanted)
+        val uri = Documents.createDocument(
+            context, target.treeUri, target.docId, name,
+            android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+        )
+        if (uri == null) {
+            sendJson(out, 500, "{\"error\":\"create\"}")
+            return
+        }
+        Store.bump()
+        sendJson(out, 200, JSONObject().put("name", name).put("docId", Documents.documentIdOf(uri).orEmpty()).toString())
+    }
+
+    private fun fsRename(req: Request, out: OutputStream, user: String?, isAdmin: Boolean, loggedIn: Boolean, device: PairedDevice?) {
+        val target = fsTarget(req, out, user, isAdmin, loggedIn, device, false) ?: return
+        val body = runCatching { JSONObject(req.body) }.getOrNull()
+        val wanted = body?.optString("name", "").orEmpty().trim()
+        if (wanted.isEmpty() || wanted.contains('/')) {
+            sendJson(out, 400, "{\"error\":\"name\"}")
+            return
+        }
+        if (target.docId == Documents.rootDocId(target.treeUri)) {
+            sendJson(out, 400, "{\"error\":\"root\"}")
+            return
+        }
+        val parent = Documents.parentDocId(target.treeUri, target.docId)
+        val siblings = if (parent == null) emptyList() else Documents.children(context, target.treeUri, parent)
+        val taken = siblings.filter { it.docId != target.docId }.map { it.name }
+        val name = Documents.freeName(taken, wanted)
+        val uri = Documents.documentUri(target.treeUri, target.docId)
+        val renamed = Documents.renameDocument(context, uri, name)
+        if (renamed == null) {
+            sendJson(out, 409, "{\"error\":\"rename\"}")
+            return
+        }
+        Store.bump()
+        sendJson(out, 200, JSONObject().put("name", name).put("docId", Documents.documentIdOf(renamed).orEmpty()).toString())
+    }
+
+    private fun fsDelete(req: Request, out: OutputStream, user: String?, isAdmin: Boolean, loggedIn: Boolean, device: PairedDevice?) {
+        val target = fsTarget(req, out, user, isAdmin, loggedIn, device, false) ?: return
+        if (target.docId == Documents.rootDocId(target.treeUri)) {
+            sendJson(out, 400, "{\"error\":\"root\"}")
+            return
+        }
+        val uri = Documents.documentUri(target.treeUri, target.docId)
+        if (!Documents.deleteDocument(context, uri)) {
+            sendJson(out, 409, "{\"error\":\"delete\"}")
+            return
+        }
+        Store.bump()
+        sendJson(out, 200, "{\"ok\":true}")
+    }
+
+    private fun uploadDir(uid: String) = java.io.File(context.cacheDir, "fs-uploads/" + uid)
+
+    private fun fsUploadInit(req: Request, out: OutputStream, user: String?, isAdmin: Boolean, loggedIn: Boolean, device: PairedDevice?) {
+        val target = fsTarget(req, out, user, isAdmin, loggedIn, device, true) ?: return
+        val body = runCatching { JSONObject(req.body) }.getOrNull()
+        val name = body?.optString("name", "").orEmpty().trim()
+        val size = body?.optLong("size", 0L) ?: 0L
+        if (name.isEmpty() || name.contains('/') || size <= 0L) {
+            sendJson(out, 400, "{\"error\":\"name\"}")
+            return
+        }
+        val free = Documents.freeBytes(target.treeUri)
+        val floor = Store.config().minFreeMb.toLong() * 1024L * 1024L
+        if (free >= 0L && free - size < floor) {
+            val message = JSONObject()
+                .put("error", "space")
+                .put("free", free)
+                .put("need", size + floor)
+                .put("minFreeMb", Store.config().minFreeMb)
+            sendJson(out, 507, message.toString())
+            return
+        }
+        val uid = UUID.randomUUID().toString().replace("-", "")
+        val dir = uploadDir(uid)
+        if (!dir.mkdirs()) {
+            sendJson(out, 500, "{\"error\":\"temp\"}")
+            return
+        }
+        val meta = JSONObject()
+            .put("s", target.share.id)
+            .put("t", req.query["t"].orEmpty())
+            .put("name", name)
+            .put("size", size)
+            .put("createdAt", System.currentTimeMillis())
+        runCatching { java.io.File(dir, "meta.json").writeText(meta.toString()) }
+        sendJson(out, 200, JSONObject().put("uid", uid).put("chunkSize", MAX_CHUNK_BYTES).toString())
+    }
+
+    private fun fsUploadChunk(req: Request, out: OutputStream, user: String?, isAdmin: Boolean, loggedIn: Boolean, device: PairedDevice?) {
+        val uid = req.query["uid"].orEmpty()
+        val index = req.query["i"]?.toIntOrNull() ?: -1
+        if (uid.isEmpty() || index < 0 || req.bodyBytes.isEmpty()) {
+            sendJson(out, 400, "{\"error\":\"chunk\"}")
+            return
+        }
+        val dir = uploadDir(uid)
+        if (!dir.isDirectory) {
+            sendJson(out, 404, "{\"error\":\"upload\"}")
+            return
+        }
+        val metaFile = java.io.File(dir, "meta.json")
+        val meta = runCatching { JSONObject(metaFile.readText()) }.getOrNull()
+        if (meta == null) {
+            sendJson(out, 404, "{\"error\":\"upload\"}")
+            return
+        }
+        val share = Store.findMedia(meta.optString("s"))
+        if (share == null || !share.writable || (device == null && !isAdmin)) {
+            sendJson(out, 403, "{\"error\":\"readonly\"}")
+            return
+        }
+        val chunk = java.io.File(dir, index.toString())
+        val written = runCatching { chunk.writeBytes(req.bodyBytes) }.isSuccess
+        if (!written) {
+            sendJson(out, 500, "{\"error\":\"disk\"}")
+            return
+        }
+        sendJson(out, 200, JSONObject().put("i", index).put("received", chunk.length()).toString())
+    }
+
+    private fun fsUploadStatus(req: Request, out: OutputStream) {
+        val uid = req.query["uid"].orEmpty()
+        val dir = uploadDir(uid)
+        if (uid.isEmpty() || !dir.isDirectory) {
+            sendJson(out, 404, "{\"error\":\"upload\"}")
+            return
+        }
+        val chunks = org.json.JSONArray()
+        dir.listFiles()?.forEach { file ->
+            val index = file.name.toIntOrNull()
+            if (index != null && file.length() > 0L) chunks.put(index)
+        }
+        val meta = runCatching { JSONObject(java.io.File(dir, "meta.json").readText()) }.getOrNull()
+        val json = JSONObject()
+            .put("chunks", chunks)
+            .put("name", meta?.optString("name").orEmpty())
+            .put("size", meta?.optLong("size", 0L) ?: 0L)
+            .put("chunkSize", MAX_CHUNK_BYTES)
+        sendJson(out, 200, json.toString())
+    }
+
+    private fun fsUploadFinish(req: Request, out: OutputStream, user: String?, isAdmin: Boolean, loggedIn: Boolean, device: PairedDevice?) {
+        val target = fsTarget(req, out, user, isAdmin, loggedIn, device, true) ?: return
+        val body = runCatching { JSONObject(req.body) }.getOrNull()
+        val uid = body?.optString("uid", "").orEmpty()
+        val dir = uploadDir(uid)
+        if (uid.isEmpty() || !dir.isDirectory) {
+            sendJson(out, 404, "{\"error\":\"upload\"}")
+            return
+        }
+        val meta = runCatching { JSONObject(java.io.File(dir, "meta.json").readText()) }.getOrNull()
+        val name = meta?.optString("name").orEmpty()
+        val size = meta?.optLong("size", 0L) ?: 0L
+        if (name.isEmpty()) {
+            sendJson(out, 404, "{\"error\":\"upload\"}")
+            return
+        }
+        val chunks: List<Int> = dir.listFiles()?.mapNotNull { it.name.toIntOrNull() }?.sorted() ?: emptyList<Int>()
+        if (chunks.isEmpty()) {
+            sendJson(out, 409, "{\"error\":\"empty\"}")
+            return
+        }
+        val free = Documents.freeBytes(target.treeUri)
+        val floor = Store.config().minFreeMb.toLong() * 1024L * 1024L
+        if (free >= 0L && free - size < floor) {
+            sendJson(
+                out, 507,
+                JSONObject().put("error", "space").put("free", free).put("need", size + floor)
+                    .put("minFreeMb", Store.config().minFreeMb).toString()
+            )
+            return
+        }
+        val existing = Documents.children(context, target.treeUri, target.docId).map { it.name }
+        val finalName = Documents.freeName(existing, name)
+        val mime = Fmt.mimeFor("", finalName).substringBefore(';')
+        val created = Documents.createDocument(context, target.treeUri, target.docId, finalName, mime)
+        if (created == null) {
+            sendJson(out, 500, "{\"error\":\"create\"}")
+            return
+        }
+        val copied = runCatching {
+            context.contentResolver.openOutputStream(created, "w")?.use { output ->
+                chunks.forEach { index ->
+                    val chunk = java.io.File(dir, index.toString())
+                    if (chunk.exists()) chunk.inputStream().use { input -> input.copyTo(output) }
+                }
+            } ?: false
+            true
+        }.getOrDefault(false)
+        if (!copied) {
+            runCatching { Documents.deleteDocument(context, created) }
+            sendJson(out, 500, "{\"error\":\"write\"}")
+            return
+        }
+        runCatching { dir.deleteRecursively() }
+        Store.bump()
+        sendJson(
+            out, 200,
+            JSONObject()
+                .put("name", finalName)
+                .put("docId", Documents.documentIdOf(created).orEmpty())
+                .put("size", size)
+                .toString()
+        )
+    }
 
     // --------------------------------------------------------------- pairing
 
@@ -989,8 +1287,8 @@ class HttpServer(private val context: Context) {
         return builder.toString()
     }
 
-    private fun readBody(input: InputStream, length: Int): String {
-        if (length <= 0) return ""
+    private fun readBytes(input: InputStream, length: Int): ByteArray {
+        if (length <= 0) return ByteArray(0)
         val buffer = ByteArray(length)
         var total = 0
         while (total < length) {
@@ -998,7 +1296,7 @@ class HttpServer(private val context: Context) {
             if (read <= 0) break
             total += read
         }
-        return String(buffer, 0, total, Charsets.UTF_8)
+        return if (total == length) buffer else buffer.copyOf(total)
     }
 
     private fun reason(code: Int): String = when (code) {
@@ -1056,7 +1354,8 @@ class HttpServer(private val context: Context) {
     }
 
     companion object {
-        const val SERVER_VERSION = "2.3.0"
+        const val SERVER_VERSION = "2.4.0"
+        private const val MAX_CHUNK_BYTES = 4 * 1024 * 1024
         const val GUEST = "زائر"
         private const val HIDDEN_FOLDER = "مجلد"
         private const val HIDDEN_FILE = "ملف"

@@ -101,6 +101,36 @@ class MainActivity : AppCompatActivity() {
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    /** Re-picks the same folder so the provider hands over a persisted write grant. */
+    private var writeTargetId: String? = null
+    private val pickWriteFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        val targetId = writeTargetId
+        writeTargetId = null
+        if (uri == null || targetId == null) return@registerForActivityResult
+        val item = Store.findMedia(targetId) ?: return@registerForActivityResult
+        val sameFolder = runCatching {
+            Documents.rootDocId(uri) == Documents.rootDocId(Uri.parse(item.uriString))
+        }.getOrDefault(false)
+        if (!sameFolder) {
+            toast("ده مجلد تاني — اختار نفس المجلد المشارك")
+            return@registerForActivityResult
+        }
+        val granted = runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            true
+        }.getOrDefault(false)
+        if (!granted) {
+            toast("المكان ده مش بيسمح بالكتابة")
+            return@registerForActivityResult
+        }
+        Store.updateMedia(item.copy(uriString = uri.toString(), writable = true))
+        refreshMedia()
+        toast("الكتابة اتفعّلت لـ " + item.title)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
@@ -525,7 +555,8 @@ class MainActivity : AppCompatActivity() {
         (box.getChildAt(0) as TextView).text = item.title
         (box.getChildAt(1) as TextView).text = if (item.isFolder) {
             val grant = runCatching { Documents.hasGrant(this, Uri.parse(item.uriString)) }.getOrDefault(false)
-            "مجلد مشترك · " + item.entryNames.size + " عنصر معروف · " + Fmt.date(item.addedAt) +
+            "مجلد مشترك · " + (if (item.writable) "قراءة وكتابة" else "قراءة فقط") + " · " +
+                item.entryNames.size + " عنصر معروف · " + Fmt.date(item.addedAt) +
                 (if (grant) "" else " · الصلاحية اتلغت، أضف المجلد تاني")
         } else {
             Fmt.kindLabel(item.mimeType, item.fileName) + " · " + Fmt.size(item.sizeBytes) + " · " + Fmt.date(item.addedAt)
@@ -1171,6 +1202,73 @@ class MainActivity : AppCompatActivity() {
             }
             body.addView(linkRow)
         }
+        val writeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val writeHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val writeSwitch = android.widget.Switch(this).apply {
+            text = "الكتابة للعملاء"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            isChecked = share.writable
+        }
+        writeHead.addView(writeSwitch, Ui.weight())
+        writeRow.addView(writeHead)
+        val writeNote = Ui.label(this, "", 11f)
+        writeRow.addView(writeNote)
+        val grantButton = Ui.button(this, "منح الكتابة للمجلد", "#0F766E").apply {
+            textSize = 11.5f
+            visibility = View.GONE
+            setOnClickListener {
+                writeTargetId = share.id
+                pickWriteFolder.launch(null)
+            }
+        }
+        writeRow.addView(grantButton)
+
+        fun paintWriteRow() {
+            val granted = runCatching { Documents.hasWriteGrant(this, treeUri) }.getOrDefault(false)
+            writeSwitch.isChecked = share.writable
+            when {
+                share.writable && granted -> {
+                    writeNote.text = "العملاء المربوطين يقدروا يضيفوا ملفات ومجلدات ويعدّلوا ويحذفوا جوه المجلد ده."
+                    grantButton.visibility = View.GONE
+                }
+                share.writable && !granted -> {
+                    writeNote.text = "الكتابة متسجّلة بس صلاحية المجلد على الجهاز قراءة بس. لازم تختار المجلد تاني وتدّي صلاحية الكتابة."
+                    grantButton.visibility = View.VISIBLE
+                }
+                else -> {
+                    writeNote.text = "المجلد للقراءة بس. لو فعّلت الكتابة، هيتطلب منك تختار المجلد تاني مرة عشان صلاحية الكتابة."
+                    grantButton.visibility = View.GONE
+                }
+            }
+        }
+        paintWriteRow()
+        writeSwitch.setOnCheckedChangeListener { _, checked ->
+            val granted = runCatching { Documents.hasWriteGrant(this, treeUri) }.getOrDefault(false)
+            val updated = share.copy(writable = checked)
+            Store.updateMedia(updated)
+            share = updated
+            refreshMedia()
+            paintWriteRow()
+            if (checked && !granted) {
+                AlertDialog.Builder(this)
+                    .setTitle("محتاج صلاحية كتابة")
+                    .setMessage("المجلد اتضاف قبل كده بصلاحية قراءة بس. دوس منح الكتابة واختار نفس المجلد من الليستة، وبعدها العملاء هيقدروا يكتبوا فيه.")
+                    .setPositiveButton("منح الكتابة") { _, _ ->
+                        writeTargetId = share.id
+                        pickWriteFolder.launch(null)
+                    }
+                    .setNegativeButton("بعدين", null)
+                    .show()
+            }
+        }
+        body.addView(writeRow)
         body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val dialog = android.app.Dialog(this)

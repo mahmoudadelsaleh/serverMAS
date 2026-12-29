@@ -57,6 +57,11 @@ object Store {
 
     fun config(): ServerConfig = synchronized(lock) { cfg.copy() }
 
+    /** Someone else changed the library from the outside; let the page refresh. */
+    fun bump() {
+        version.incrementAndGet()
+    }
+
     fun updateConfig(block: (ServerConfig) -> Unit) {
         synchronized(lock) {
             block(cfg)
@@ -317,7 +322,8 @@ object Store {
                 maxUsers = o.optInt("maxUsers", 10).coerceAtLeast(1),
                 allowGuest = o.optBoolean("allowGuest", true),
                 requireAuth = o.optBoolean("requireAuth", true),
-                preferredIp = o.optString("preferredIp", "")
+                preferredIp = o.optString("preferredIp", ""),
+                minFreeMb = o.optInt("minFreeMb", 300).coerceIn(50, 20000)
             )
         }
         userList.clear()
@@ -381,6 +387,7 @@ object Store {
                         publicAccess = o.optBoolean("publicAccess", false),
                         allowedUsers = allowed,
                         isFolder = o.optBoolean("isFolder", false),
+                        writable = o.optBoolean("writable", false),
                         entryNames = readNames(o.optJSONObject("entryNames"))
                     )
                 )
@@ -408,6 +415,7 @@ object Store {
                     .put("allowGuest", cfg.allowGuest)
                     .put("requireAuth", cfg.requireAuth)
                     .put("preferredIp", cfg.preferredIp)
+                    .put("minFreeMb", cfg.minFreeMb)
             )
             val users = JSONArray()
             userList.forEach {
@@ -436,6 +444,7 @@ object Store {
                         .put("publicAccess", item.publicAccess)
                         .put("allowedUsers", names)
                         .put("isFolder", item.isFolder)
+                        .put("writable", item.writable)
                         .put("entryNames", writeNames(item.entryNames))
                 )
             }

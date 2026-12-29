@@ -124,5 +124,49 @@ object Documents {
         context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
     }.getOrDefault(false)
 
+
+    /** A share picked before this feature only carries a read grant. */
+    fun hasWriteGrant(context: Context, uri: Uri): Boolean = runCatching {
+        context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+    }.getOrDefault(false)
+
+    fun createDocument(context: Context, treeUri: Uri, parentDocId: String, name: String, mime: String): Uri? = runCatching {
+        val parent = documentUri(treeUri, parentDocId)
+        DocumentsContract.createDocument(context.contentResolver, parent, mime, name)
+    }.getOrNull()
+
+    fun deleteDocument(context: Context, uri: Uri): Boolean = runCatching {
+        DocumentsContract.deleteDocument(context.contentResolver, uri)
+    }.getOrDefault(false)
+
+    /** "ملف (2).pdf" when the name is taken, so nothing is ever overwritten by accident. */
+    fun freeName(existing: Collection<String>, wanted: String): String {
+        val taken = existing.map { it.lowercase() }.toHashSet()
+        if (!taken.contains(wanted.lowercase())) return wanted
+        val dot = wanted.lastIndexOf('.')
+        val base = if (dot > 0) wanted.substring(0, dot) else wanted
+        val ext = if (dot > 0) wanted.substring(dot) else ""
+        var index = 2
+        while (index < 999) {
+            val candidate = base + " (" + index + ")" + ext
+            if (!taken.contains(candidate.lowercase())) return candidate
+            index++
+        }
+        return base + " (" + System.currentTimeMillis() + ")" + ext
+    }
+
+    /** Free bytes on the volume that holds this tree, or -1 when it cannot be read. */
+    fun freeBytes(treeUri: Uri): Long = runCatching {
+        val docId = rootDocId(treeUri)
+        val volume = docId.substringBefore(':', "")
+        val path = if (volume == "primary" || volume.isEmpty()) {
+            android.os.Environment.getExternalStorageDirectory().absolutePath
+        } else {
+            "/storage/" + volume
+        }
+        val stat = android.os.StatFs(path)
+        stat.availableBytes
+    }.getOrDefault(-1L)
+
     fun encode(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
 }
