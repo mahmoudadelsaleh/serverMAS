@@ -277,7 +277,7 @@ body.v-details .actions{grid-area:actions;align-self:center}
 .meta{display:flex;gap:8px;flex-wrap:wrap;color:#8ea6c8;font-size:11px}
 .meta span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .meta svg{width:11px;height:11px;opacity:.7}
-.actions{display:flex;gap:8px;margin-top:auto;padding-top:5px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:5px}
 .actions a,.actions button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;
   text-align:center;text-decoration:none;padding:10px;border-radius:11px;font-weight:700;font-size:12.5px;
   border:0;font-family:inherit;cursor:pointer;transition:filter .15s,transform .15s}
@@ -342,6 +342,34 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
 .zoomwrap{position:relative;width:100%;height:100%;display:grid;place-items:center;overflow:hidden;touch-action:none}
 .zoomwrap img{max-width:100%;max-height:calc(100vh - 200px);transform-origin:center center;transition:transform .06s linear;user-select:none;-webkit-user-drag:none;border-radius:12px;box-shadow:0 40px 90px -50px #000}
 .zoomhint{position:absolute;bottom:8px;inset-inline:0;text-align:center;color:#5f7395;font-size:11px;pointer-events:none}
+
+
+/* ---------- write access (browser) ---------- */
+.writebar{display:none;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;padding:10px 12px;border-radius:14px;
+  border:1px solid #26405f;background:linear-gradient(180deg,rgba(15,118,110,.18),rgba(13,23,40,.9))}
+.writebar.on{display:flex}
+.writebar .wbtn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:11px;padding:9px 13px;font-family:inherit;
+  font-size:12.5px;font-weight:600;color:#fff;background:#0f766e;cursor:pointer}
+.writebar .wbtn.alt{background:#1e40af}
+.writebar .wbtn.ghost{background:rgba(255,255,255,.06);border:1px solid #2a4566;color:#c3d2e8}
+.writebar .wbtn:disabled{opacity:.5;cursor:default}
+.writebar .wlabel{font-size:11.5px;color:#9fb4d4}
+.upbox{display:none;flex-direction:column;gap:8px;margin:0 0 12px}
+.upbox.on{display:flex}
+.uprow{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;border:1px solid #24395a;background:rgba(13,23,40,.92)}
+.uprow .upname{flex:1 1 auto;min-width:0;font-size:12px;color:#eaf2ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.uprow .upstate{font-size:11px;color:#8ea6c8;flex:0 0 auto}
+.uprow .upstate.fail{color:#fca5a5}
+.uprow .upstate.done{color:#6ee7b7}
+.upbar{height:6px;border-radius:99px;background:#12203a;overflow:hidden;flex:0 0 120px}
+.upbar i{display:block;height:100%;background:linear-gradient(90deg,#0ea5e9,#2563eb);width:0}
+.dropov{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:rgba(5,10,20,.72);backdrop-filter:blur(2px)}
+.dropov.on{display:grid}
+.dropov .box{border:2px dashed #38bdf8;border-radius:20px;padding:36px 44px;color:#dbeafe;font-size:15px;font-weight:600;text-align:center}
+.mini{border:1px solid #2a4566;background:rgba(255,255,255,.05);color:#c3d2e8;border-radius:9px;padding:6px 9px;font-size:10.5px;
+  font-family:inherit;cursor:pointer;flex:0 0 auto}
+.mini.danger{color:#fca5a5;border-color:#5b2330}
+.wacts{display:flex;gap:6px;flex:0 0 auto}
 
 /* ---------- phone first ---------- */
 @media(max-width:700px){
@@ -438,10 +466,18 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     </div>
   </div>
   <div class="chips" id="chips"></div>
+  <div class="writebar" id="writebar">
+    <button class="wbtn" id="upFiles" type="button">رفع ملفات</button>
+    <button class="wbtn alt" id="upFolder" type="button">رفع مجلد</button>
+    <button class="wbtn ghost" id="mkDir" type="button">مجلد جديد</button>
+    <span class="wlabel">أو اسحب الملفات والمجلدات هنا</span>
+  </div>
+  <div class="upbox" id="upbox"></div>
   <div id="content"></div>
 </main>
 <footer><b>${esc(cfg.siteTitle)}</b> · بيتشغل من الموبايل على الشبكة المحلية</footer>
 
+<div class="dropov" id="dropov"><div class="box">سيب الملفات هنا للرفع</div></div>
 <div class="ov" id="ov" hidden>
   <div class="ovbar">
     <span class="ovtitle" id="ovTitle"></span>
@@ -480,7 +516,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     expand: '<svg viewBox="0 0 24 24" ' + S + '><path d="M9 4.4H4.4V9"/><path d="M15 4.4h4.6V9"/><path d="M15 19.6h4.6V15"/><path d="M9 19.6H4.4V15"/></svg>'
   };
   var mode = (location.pathname === "/f" || location.pathname.indexOf("/f/") === 0) ? "browse" : "site";
-  var state = { items: [], cats: [], version: -1, q: "", cat: "", view: "grid", size: "s" };
+  var state = { items: [], cats: [], version: -1, q: "", cat: "", view: "grid", size: "s", shareId: "", writable: false };
 
   function readPref(key, fallback){
     try { var v = localStorage.getItem("mas." + key); return v || fallback; } catch(e) { return fallback; }
@@ -516,6 +552,15 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     return glyph(it.kind);
   }
 
+  function writeActions(it){
+    if (!canWrite()) return '';
+    var name = esc(it.title || "");
+    return '<span class="wacts">' +
+      '<button class="mini" type="button" data-rn="' + it.id + '" data-name="' + name + '">تسمية</button>' +
+      '<button class="mini danger" type="button" data-rm="' + it.id + '" data-name="' + name + '">حذف</button>' +
+      '</span>';
+  }
+
   function actionHtml(it){
     if (it.kind === "folder") {
       return '<a class="watch" href="' + it.url + '">' + SVG.folder + '<span>فتح المجلد</span></a>';
@@ -542,7 +587,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     return '<article class="card">' +
       '<div class="thumb" data-open="' + it.id + '">' + thumbHtml(it) + badge + '</div>' +
       '<div class="body"><h3>' + esc(it.title) + '</h3>' + meta + details +
-      '<div class="actions">' + actionHtml(it) + '</div></div></article>';
+      '<div class="actions">' + actionHtml(it) + writeActions(it) + '</div></div></article>';
   }
 
   function matches(it){
@@ -556,6 +601,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     Array.prototype.forEach.call(document.querySelectorAll("[data-open]"), function(node){
       node.addEventListener("click", function(ev){
         if (ev.target.closest && ev.target.closest("audio")) return;
+        if (ev.target.closest && ev.target.closest("[data-rn],[data-rm]")) return;
         var id = node.getAttribute("data-open");
         var item = null;
         for (var i = 0; i < state.items.length; i++) if (state.items[i].id === id) item = state.items[i];
@@ -626,6 +672,14 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     state.items = data.items || [];
     state.cats = data.categories || [];
     state.version = data.version;
+    if (mode === "browse"){
+      state.shareId = data.shareId || "";
+      state.writable = data.writable === true;
+    } else {
+      state.shareId = "";
+      state.writable = false;
+    }
+    renderWriteBar();
     if (data.title){ el("brand").textContent = data.title; el("heroTitle").textContent = data.title; }
     renderStats(data);
     if (mode === "browse"){
@@ -841,6 +895,327 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     qField.value = ""; state.q = ""; wrap.classList.remove("hastext"); qField.blur(); render();
   });
 
+
+  /* ------------------------------ write access ------------------------------ */
+  var wq = { items: [], running: 0, max: 2 };
+  var dirTokens = {};
+  var pickers = null;
+
+  function canWrite(){ return mode === "browse" && state.writable === true; }
+  function currentToken(){
+    var m = new URLSearchParams(location.search);
+    return m.get("t") || "";
+  }
+  function fsQuery(token){
+    var out = "?s=" + encodeURIComponent(state.shareId || "");
+    var t = token === undefined ? currentToken() : token;
+    if (t) out += "&t=" + encodeURIComponent(t);
+    return out;
+  }
+  function api(path, body){
+    var opt = {method: body ? "POST" : "GET", cache: "no-store"};
+    if (body){ opt.headers = {"Content-Type": "application/json"}; opt.body = JSON.stringify(body); }
+    return fetch(path, opt).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(j){ return {ok: r.ok, code: r.status, body: j || {}}; });
+    }).catch(function(){ return {ok: false, code: -1, body: {}}; });
+  }
+  function reasonFor(err){
+    var code = err && err.code;
+    var kind = err && err.body && err.body.error;
+    if (code === 507 || kind === "space") return "مساحة الخادم قربت تخلص";
+    if (kind === "nogrant") return "المجلد مش متفعّل للكتابة على الجهاز";
+    if (kind === "readonly") return "المجلد للقراءة بس";
+    if (kind === "token") return "محتاج تسجيل دخول";
+    if (code === 403) return "مش مسموح";
+    return "فشل الرفع";
+  }
+
+  function renderWriteBar(){
+    var bar = el("writebar"), box = el("upbox");
+    if (!bar || !box) return;
+    bar.classList.toggle("on", canWrite());
+    box.classList.toggle("on", canWrite() && wq.items.length > 0);
+  }
+
+  function renderUp(){
+    var box = el("upbox");
+    if (!box) return;
+    box.classList.toggle("on", canWrite() && wq.items.length > 0);
+    box.innerHTML = wq.items.map(function(item, i){
+      var pct = item.size > 0 ? Math.min(100, Math.round((item.sent / item.size) * 100)) : 0;
+      var label = item.state === "done" ? "تم" : item.state === "fail" ? (item.error || "فشل")
+        : item.state === "up" ? pct + "%" : item.state === "prep" ? "بيتجهّز" : "في الانتظار";
+      var cls = item.state === "done" ? "done" : item.state === "fail" ? "fail" : "";
+      var retry = item.state === "fail" ? '<button class="mini" data-retry="' + i + '">إعادة</button>' : '';
+      return '<div class="uprow"><span class="upname">' + esc(item.label) + '</span>' +
+        '<span class="upbar"><i style="width:' + pct + '%"></i></span>' +
+        '<span class="upstate ' + cls + '">' + esc(label) + '</span>' + retry + '</div>';
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll("[data-retry]"), function(b){
+      b.addEventListener("click", function(){
+        var item = wq.items[Number(b.getAttribute("data-retry"))];
+        if (!item) return;
+        item.state = "wait"; item.sent = 0; item.error = "";
+        renderUp(); pump();
+      });
+    });
+  }
+
+  function withRetry(fn, tries){
+    return fn().catch(function(err){
+      if (tries <= 1) throw err;
+      return new Promise(function(done){ setTimeout(done, 800); }).then(function(){ return withRetry(fn, tries - 1); });
+    });
+  }
+
+  function sendChunk(item, blob, index, token){
+    return new Promise(function(resolve, reject){
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "api/fs/upload/chunk" + fsQuery(token) + "&uid=" + encodeURIComponent(item.uid) + "&i=" + index);
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.upload.onprogress = function(e){
+        if (e.lengthComputable){ item.sent = item.base + e.loaded; renderUp(); }
+      };
+      xhr.onload = function(){
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject({code: xhr.status, body: {}});
+      };
+      xhr.onerror = function(){ reject({code: -1, body: {}}); };
+      xhr.send(blob);
+    });
+  }
+
+  function ensureFolder(rel){
+    if (!rel) return Promise.resolve(currentToken());
+    var parts = rel.split("/").filter(function(p){ return p.length > 0; });
+    var acc = "";
+    var chain = Promise.resolve(currentToken());
+    parts.forEach(function(part){
+      acc = acc ? acc + "/" + part : part;
+      chain = chain.then(function(token){
+        if (dirTokens[acc]) return dirTokens[acc];
+        return api("api/fs/mkdir" + fsQuery(token), {name: part}).then(function(res){
+          if (!res.ok) throw {code: res.code, body: res.body};
+          dirTokens[acc] = res.body.t || "";
+          return dirTokens[acc];
+        });
+      });
+    });
+    return chain;
+  }
+
+  function uploadItem(item){
+    item.state = "prep";
+    renderUp();
+    return ensureFolder(item.rel).then(function(token){
+      item.token = token;
+      return api("api/fs/upload/init" + fsQuery(token), {name: item.name, size: item.size}).then(function(init){
+        if (!init.ok) throw {code: init.code, body: init.body};
+        item.uid = init.body.uid;
+        var chunkSize = init.body.chunkSize || 1048576;
+        var total = Math.max(1, Math.ceil(item.size / chunkSize));
+        return api("api/fs/upload/status?uid=" + encodeURIComponent(item.uid)).then(function(st){
+          var have = {};
+          (st.body.chunks || []).forEach(function(index){ have[index] = true; });
+          item.state = "up";
+          renderUp();
+          var chain = Promise.resolve();
+          for (var index = 0; index < total; index++){
+            (function(i){
+              chain = chain.then(function(){
+                var from = i * chunkSize;
+                var to = Math.min(item.size, from + chunkSize);
+                item.base = from;
+                if (have[i]){ item.sent = to; renderUp(); return; }
+                var blob = item.file.slice(from, to);
+                return withRetry(function(){ return sendChunk(item, blob, i, token); }, 3);
+              });
+            })(index);
+          }
+          return chain;
+        });
+      }).then(function(){
+        return api("api/fs/upload/finish" + fsQuery(item.token), {uid: item.uid}).then(function(fin){
+          if (!fin.ok) throw {code: fin.code, body: fin.body};
+          item.state = "done";
+          item.finalName = fin.body.name || item.name;
+          item.sent = item.size;
+        });
+      });
+    }).then(function(){
+      renderUp();
+      load();
+    }).catch(function(err){
+      item.state = "fail";
+      item.error = reasonFor(err);
+      renderUp();
+    });
+  }
+
+  function pump(){
+    while (wq.running < wq.max){
+      var next = null;
+      for (var i = 0; i < wq.items.length; i++){
+        if (wq.items[i].state === "wait"){ next = wq.items[i]; break; }
+      }
+      if (!next) return;
+      next.state = "prep";
+      wq.running++;
+      uploadItem(next).then(function(){ wq.running--; pump(); });
+    }
+  }
+
+  function enqueue(files){
+    files.forEach(function(entry){
+      if (!entry || !entry.file) return;
+      var rel = entry.rel || "";
+      wq.items.push({
+        file: entry.file,
+        name: entry.file.name,
+        label: (rel ? rel : "") + entry.file.name,
+        rel: rel,
+        size: entry.file.size,
+        sent: 0,
+        state: "wait",
+        error: ""
+      });
+    });
+    renderUp();
+    pump();
+  }
+
+  function walkEntry(entry, path, out){
+    return new Promise(function(done){
+      if (!entry) return done();
+      if (entry.isFile){
+        entry.file(function(file){ out.push({file: file, rel: path}); done(); }, function(){ done(); });
+        return;
+      }
+      if (!entry.isDirectory) return done();
+      var reader = entry.createReader();
+      var collected = [];
+      var readBatch = function(){
+        reader.readEntries(function(entries){
+          if (!entries.length){
+            var chain = Promise.resolve();
+            collected.forEach(function(child){ chain = chain.then(function(){ return walkEntry(child, path + entry.name + "/", out); }); });
+            chain.then(function(){ done(); });
+            return;
+          }
+          collected = collected.concat(Array.prototype.slice.call(entries));
+          readBatch();
+        }, function(){ done(); });
+      };
+      readBatch();
+    });
+  }
+
+  function setupWrite(){
+    if (pickers) return;
+    var fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.multiple = true;
+    fileInput.style.display = "none";
+    document.body.appendChild(fileInput);
+    fileInput.addEventListener("change", function(){
+      var list = [];
+      Array.prototype.forEach.call(fileInput.files || [], function(f){ list.push({file: f, rel: ""}); });
+      enqueue(list);
+      fileInput.value = "";
+    });
+
+    var dirInput = document.createElement("input");
+    dirInput.type = "file";
+    dirInput.multiple = true;
+    dirInput.webkitdirectory = true;
+    dirInput.style.display = "none";
+    document.body.appendChild(dirInput);
+    dirInput.addEventListener("change", function(){
+      var list = [];
+      Array.prototype.forEach.call(dirInput.files || [], function(f){
+        var rel = f.webkitRelativePath || "";
+        var parts = rel.split("/");
+        parts.pop();
+        list.push({file: f, rel: parts.join("/")});
+      });
+      enqueue(list);
+      dirInput.value = "";
+    });
+
+    pickers = {file: fileInput, dir: dirInput};
+    el("upFiles").addEventListener("click", function(){ if (canWrite()) fileInput.click(); });
+    el("upFolder").addEventListener("click", function(){ if (canWrite()) dirInput.click(); });
+    el("mkDir").addEventListener("click", function(){
+      if (!canWrite()) return;
+      var name = window.prompt("اسم المجلد الجديد");
+      if (!name) return;
+      api("api/fs/mkdir" + fsQuery(), {name: name}).then(function(res){
+        if (!res.ok){ window.alert(reasonFor({code: res.code, body: res.body})); return; }
+        load();
+      });
+    });
+
+    var dragDepth = 0;
+    var overlay = el("dropov");
+    document.addEventListener("dragenter", function(e){
+      if (!canWrite()) return;
+      e.preventDefault();
+      dragDepth++;
+      overlay.classList.add("on");
+    });
+    document.addEventListener("dragover", function(e){ if (canWrite()) e.preventDefault(); });
+    document.addEventListener("dragleave", function(e){
+      if (!canWrite()) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) overlay.classList.remove("on");
+    });
+    document.addEventListener("drop", function(e){
+      if (!canWrite()) return;
+      e.preventDefault();
+      dragDepth = 0;
+      overlay.classList.remove("on");
+      var items = e.dataTransfer ? e.dataTransfer.items : null;
+      if (!items || !items.length) return;
+      var collected = [];
+      var chain = Promise.resolve();
+      Array.prototype.forEach.call(items, function(item){
+        var entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+        if (!entry) return;
+        chain = chain.then(function(){ return walkEntry(entry, "", collected); });
+      });
+      chain.then(function(){ enqueue(collected); });
+    });
+
+    document.addEventListener("click", function(e){
+      var rename = e.target.closest ? e.target.closest("[data-rn]") : null;
+      if (rename && canWrite()){
+        e.preventDefault();
+        e.stopPropagation();
+        var token = rename.getAttribute("data-rn");
+        var current = rename.getAttribute("data-name") || "";
+        var next = window.prompt("الاسم الجديد", current);
+        if (!next || next === current) return;
+        api("api/fs/rename" + fsQuery() + "&t=" + encodeURIComponent(token), {name: next}).then(function(res){
+          if (!res.ok){ window.alert(reasonFor({code: res.code, body: res.body})); return; }
+          load();
+        });
+        return;
+      }
+      var remove = e.target.closest ? e.target.closest("[data-rm]") : null;
+      if (remove && canWrite()){
+        e.preventDefault();
+        e.stopPropagation();
+        var target = remove.getAttribute("data-rm");
+        var label = remove.getAttribute("data-name") || "";
+        if (!window.confirm("حذف " + label + "؟")) return;
+        api("api/fs/delete" + fsQuery() + "&t=" + encodeURIComponent(target), {}).then(function(res){
+          if (!res.ok){ window.alert(reasonFor({code: res.code, body: res.body})); return; }
+          load();
+        });
+      }
+    });
+  }
+
   state.view = readPref("view", "grid");
   state.size = readPref("size", "s");
   if (["grid", "list", "details"].indexOf(state.view) < 0) state.view = "grid";
@@ -860,6 +1235,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
       applyLayout();
     });
   });
+  setupWrite();
   load();
   setInterval(tick, 3000);
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) tick(); });
@@ -945,6 +1321,9 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
         root.put("isAdmin", isAdmin)
         root.put("version", Store.version.get())
         root.put("themeLabel", cfg.themeMode.labelAr)
+        root.put("shareId", share.id)
+        root.put("writable", share.writable)
+        root.put("folderToken", "")
         val crumbArray = JSONArray()
         crumbs.forEach { crumb ->
             crumbArray.put(JSONObject().put("name", crumb.name).put("url", crumb.url))

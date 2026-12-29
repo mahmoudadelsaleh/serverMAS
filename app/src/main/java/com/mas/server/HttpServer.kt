@@ -454,7 +454,8 @@ class HttpServer(private val context: Context) {
             sendJson(out, 403, "{\"error\":\"readonly\"}")
             return null
         }
-        if (device == null && !isAdmin) {
+        val named = loggedIn && !user.isNullOrBlank() && user != GUEST
+        if (device == null && !isAdmin && !named) {
             sendJson(out, 403, "{\"error\":\"token\"}")
             return null
         }
@@ -504,7 +505,11 @@ class HttpServer(private val context: Context) {
             return
         }
         Store.bump()
-        sendJson(out, 200, JSONObject().put("name", name).put("docId", Documents.documentIdOf(uri).orEmpty()).toString())
+        val created = Documents.documentIdOf(uri).orEmpty()
+        sendJson(
+            out, 200,
+            JSONObject().put("name", name).put("docId", created).put("t", Tokens.seal(created)).toString()
+        )
     }
 
     private fun fsRename(req: Request, out: OutputStream, user: String?, isAdmin: Boolean, loggedIn: Boolean, device: PairedDevice?) {
@@ -605,7 +610,7 @@ class HttpServer(private val context: Context) {
             return
         }
         val share = Store.findMedia(meta.optString("s"))
-        if (share == null || !share.writable || (device == null && !isAdmin)) {
+        if (share == null || !share.writable || (device == null && !isAdmin && user.isNullOrBlank())) {
             sendJson(out, 403, "{\"error\":\"readonly\"}")
             return
         }
