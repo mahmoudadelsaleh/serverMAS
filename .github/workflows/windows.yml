@@ -1,4 +1,4 @@
-name: Build Windows client
+name: Build Windows apps
 
 on:
   workflow_dispatch:
@@ -16,27 +16,48 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Build MasClient
-        run: dotnet build windows/MasClient/MasClient.csproj -c Release -o windows/out
+        run: dotnet build windows/MasClient/MasClient.csproj -c Release -o windows/out-client
+
+      - name: Build MasServer
+        run: dotnet build windows/MasServer/MasServer.csproj -c Release -o windows/out-server
 
       - name: Package
         shell: pwsh
         run: |
-          $lines = @(
+          $client = @(
             "MAS Client - نسخة الويندوز",
             "1. فك الضغط في أي فولدر.",
             "2. شغّل MasClient.exe.",
             "3. لو الخادم مش ظاهر لوحده، اكتب عنوانه زي 192.168.1.5:9999 واضغط اتصال.",
-            "4. اضغط ربط جهاز واكتب ال6 أرقام اللي على الموبايل.",
+            "4. اضغط ربط جهاز واكتب ال6 أرقام اللي على الخادم.",
             "",
             "المطور: محمود عادل",
             "",
             "محتاج .NET Framework 4.5.2 أو أحدث. ويندوز 8 و10 و11 فيه جاهز،",
             "وويندوز 7 SP1 محتاج يتثبت عليه مرة واحدة من مايكروسوفت."
           )
-          Set-Content -Path windows/out/README.txt -Value $lines -Encoding UTF8
-          Compress-Archive -Path windows/out/* -DestinationPath MasClient-win.zip -Force
+          Set-Content -Path windows/out-client/README.txt -Value $client -Encoding UTF8
+          Compress-Archive -Path windows/out-client/* -DestinationPath MasClient-win.zip -Force
+
+          $server = @(
+            "MAS Server - نسخة الويندوز",
+            "1. فك الضغط في أي فولدر.",
+            "2. شغّل MasServer.exe.",
+            "3. اضغط تشغيل الخادم، واضغط إضافة مجلد واختار اللي تشاركه.",
+            "4. اضغط إقران جهاز واكتب ال6 أرقام في التطبيق على الموبايل أو الكمبيوتر.",
+            "5. العنوان اللي يفتح في المتصفح مكتوب تحت زرار التشغيل.",
+            "",
+            "المطور: محمود عادل",
+            "",
+            "محتاج .NET Framework 4.5.2 أو أحدث. ويندوز 8 و10 و11 فيه جاهز،",
+            "وويندوز 7 SP1 محتاج يتثبت عليه مرة واحدة من مايكروسوفت."
+          )
+          Set-Content -Path windows/out-server/README.txt -Value $server -Encoding UTF8
+          Compress-Archive -Path windows/out-server/* -DestinationPath MasServer-win.zip -Force
 
       - uses: actions/upload-artifact@v4
         with:
           name: mas-windows
-          path: MasClient-win.zip
+          path: |
+            MasClient-win.zip
+            MasServer-win.zip
