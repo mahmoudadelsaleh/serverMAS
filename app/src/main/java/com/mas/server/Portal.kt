@@ -354,6 +354,10 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
 .writebar .wbtn.ghost{background:rgba(255,255,255,.06);border:1px solid #2a4566;color:#c3d2e8}
 .writebar .wbtn:disabled{opacity:.5;cursor:default}
 .writebar .wlabel{font-size:11.5px;color:#9fb4d4}
+.wnote{display:none;margin:0 0 12px;padding:11px 14px;border-radius:12px;border:1px solid #4a3b1f;
+  background:rgba(120,53,15,.22);color:#fcd9a8;font-size:12px;line-height:1.7}
+.wnote.on{display:block}
+.wnote b{color:#ffe4bd}
 .upbox{display:none;flex-direction:column;gap:8px;margin:0 0 12px}
 .upbox.on{display:flex}
 .uprow{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;border:1px solid #24395a;background:rgba(13,23,40,.92)}
@@ -472,6 +476,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     <button class="wbtn ghost" id="mkDir" type="button">مجلد جديد</button>
     <span class="wlabel">أو اسحب الملفات والمجلدات هنا</span>
   </div>
+  <div class="wnote" id="wnote"></div>
   <div class="upbox" id="upbox"></div>
   <div id="content"></div>
 </main>
@@ -516,7 +521,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     expand: '<svg viewBox="0 0 24 24" ' + S + '><path d="M9 4.4H4.4V9"/><path d="M15 4.4h4.6V9"/><path d="M15 19.6h4.6V15"/><path d="M9 19.6H4.4V15"/></svg>'
   };
   var mode = (location.pathname === "/f" || location.pathname.indexOf("/f/") === 0) ? "browse" : "site";
-  var state = { items: [], cats: [], version: -1, q: "", cat: "", view: "grid", size: "s", shareId: "", writable: false };
+  var state = { items: [], cats: [], version: -1, q: "", cat: "", view: "grid", size: "s", shareId: "", writable: false, canWrite: false };
 
   function readPref(key, fallback){
     try { var v = localStorage.getItem("mas." + key); return v || fallback; } catch(e) { return fallback; }
@@ -675,9 +680,11 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
     if (mode === "browse"){
       state.shareId = data.shareId || "";
       state.writable = data.writable === true;
+      state.canWrite = data.canWrite === true;
     } else {
       state.shareId = "";
       state.writable = false;
+      state.canWrite = false;
     }
     renderWriteBar();
     if (data.title){ el("brand").textContent = data.title; el("heroTitle").textContent = data.title; }
@@ -901,7 +908,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
   var dirTokens = {};
   var pickers = null;
 
-  function canWrite(){ return mode === "browse" && state.writable === true; }
+  function canWrite(){ return mode === "browse" && state.canWrite === true; }
   function currentToken(){
     var m = new URLSearchParams(location.search);
     return m.get("t") || "";
@@ -931,10 +938,18 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
   }
 
   function renderWriteBar(){
-    var bar = el("writebar"), box = el("upbox");
+    var bar = el("writebar"), box = el("upbox"), note = el("wnote");
     if (!bar || !box) return;
     bar.classList.toggle("on", canWrite());
     box.classList.toggle("on", canWrite() && wq.items.length > 0);
+    if (!note) return;
+    if (mode !== "browse" || canWrite()){ note.classList.remove("on"); note.innerHTML = ""; return; }
+    note.classList.add("on");
+    if (state.writable){
+      note.innerHTML = "<b>الكتابة مقفولة لحد ما تسجّل الدخول.</b> اضغط «دخول» فوق واكتب كلمة السر، وبعدها أدوات الرفع هتظهر هنا.";
+    } else {
+      note.innerHTML = "<b>المجلد ده للقراءة بس.</b> عشان تفتح الكتابة: من تطبيق الخادم افتح المجلد، وشغّل «الكتابة للعملاء»، وبعدها اعمل تحديث للصفحة.";
+    }
   }
 
   function renderUp(){
@@ -1312,7 +1327,8 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
         share: MediaItem,
         shareTitle: String,
         crumbs: List<Crumb>,
-        entries: List<BrowseItem>
+        entries: List<BrowseItem>,
+        canWrite: Boolean
     ): String {
         val root = JSONObject()
         root.put("title", cfg.siteTitle)
@@ -1323,6 +1339,7 @@ footer b{color:#8ea6c8;font-weight:700;unicode-bidi:plaintext}
         root.put("themeLabel", cfg.themeMode.labelAr)
         root.put("shareId", share.id)
         root.put("writable", share.writable)
+        root.put("canWrite", canWrite)
         root.put("folderToken", "")
         val crumbArray = JSONArray()
         crumbs.forEach { crumb ->

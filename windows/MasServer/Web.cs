@@ -48,6 +48,10 @@ main{max-width:1180px;margin:0 auto;padding:20px}
 .wbtn.alt{background:#1e40af}
 .wbtn.ghost{background:rgba(255,255,255,.06);border:1px solid #2a4566;color:#c3d2e8}
 .wlabel{font-size:11.5px;color:#9fb4d4}
+.wnote{display:none;margin-bottom:14px;padding:11px 14px;border-radius:12px;border:1px solid #4a3b1f;
+ background:rgba(120,53,15,.22);color:#fcd9a8;font-size:12px;line-height:1.7}
+.wnote.on{display:block}
+.wnote b{color:#ffe4bd}
 .upbox{display:none;flex-direction:column;gap:8px;margin-bottom:14px}
 .upbox.on{display:flex}
 .uprow{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;border:1px solid #24395a;background:rgba(13,23,40,.92)}
@@ -108,6 +112,7 @@ footer{padding:22px;text-align:center;color:#5f7395;font-size:11.5px}
     <button class='wbtn ghost' id='mkDir' type='button'>مجلد جديد</button>
     <span class='wlabel'>أو اسحب الملفات والمجلدات هنا</span>
   </div>
+  <div class='wnote' id='wnote'></div>
   <div class='upbox' id='upbox'></div>
   <div class='crumbs' id='crumbs'></div>
   <div id='content'></div>
@@ -120,7 +125,7 @@ footer{padding:22px;text-align:center;color:#5f7395;font-size:11.5px}
 
 <script>
 (function(){
-  var state = { mode: 'site', shareId: '', path: '', writable: false, items: [], q: '' };
+  var state = { mode: 'site', shareId: '', path: '', writable: false, canWrite: false, items: [], q: '' };
   var q = { items: [], running: 0, max: 2 };
   var dirs = {};
   var pickers = null;
@@ -160,6 +165,7 @@ footer{padding:22px;text-align:center;color:#5f7395;font-size:11.5px}
     fetch(target, { cache: 'no-store' }).then(function(r){ return r.json(); }).then(function(data){
       state.items = data.items || [];
       state.writable = data.writable === true;
+      state.canWrite = data.canWrite === true;
       if (data.title) el('who').textContent = data.user || 'زائر';
       if (state.mode === 'browse'){
         el('sub').textContent = data.shareTitle || '';
@@ -168,9 +174,22 @@ footer{padding:22px;text-align:center;color:#5f7395;font-size:11.5px}
         el('sub').textContent = 'ملفاتك جاهزة للعرض والتحميل من أي جهاز على نفس الشبكة.';
         el('crumbs').innerHTML = '';
       }
-      el('writebar').className = 'writebar' + (state.writable ? ' on' : '');
+      el('writebar').className = 'writebar' + (state.canWrite ? ' on' : '');
+      renderNote();
       render();
     }).catch(function(){});
+  }
+
+  function renderNote(){
+    var note = el('wnote');
+    if (!note) return;
+    if (state.mode !== 'browse' || state.canWrite){ note.className = 'wnote'; note.innerHTML = ''; return; }
+    note.className = 'wnote on';
+    if (state.writable){
+      note.innerHTML = '<b>الكتابة محتاجة تسجيل دخول.</b> اضغط دخول فوق واكتب كلمة السر، وبعدها أدوات الرفع هتظهر.';
+    } else {
+      note.innerHTML = '<b>المجلد ده للقراءة بس.</b> عشان تفتح الكتابة: من برنامج السيرفر على الكمبيوتر، اختار المجلد ودوس «قراءة / كتابة»، وبعدها اعمل تحديث للصفحة.';
+    }
   }
 
   function renderCrumbs(data){
@@ -206,7 +225,7 @@ footer{padding:22px;text-align:center;color:#5f7395;font-size:11.5px}
             : '<a class=""act play"" target=""_blank"" href=""' + it.url + '"">فتح</a>');
       var download = it.kind === 'folder' ? '' : '<a class=""act dl"" href=""' + (it.download || it.url) + '"">تحميل</a>';
       var extra = '';
-      if (state.writable && state.mode === 'browse'){
+      if (state.canWrite && state.mode === 'browse'){
         extra = '<button class=""mini"" data-rn=""' + i + '"">تسمية</button>' +
                 '<button class=""mini danger"" data-rm=""' + i + '"">حذف</button>';
       }
@@ -442,10 +461,10 @@ footer{padding:22px;text-align:center;color:#5f7395;font-size:11.5px}
     };
     pickers = { files: files, folder: folder };
 
-    el('upFiles').onclick = function(){ if (state.writable) files.click(); };
-    el('upFolder').onclick = function(){ if (state.writable) folder.click(); };
+    el('upFiles').onclick = function(){ if (state.canWrite) files.click(); };
+    el('upFolder').onclick = function(){ if (state.canWrite) folder.click(); };
     el('mkDir').onclick = function(){
-      if (!state.writable) return;
+      if (!state.canWrite) return;
       var name = prompt('اسم المجلد الجديد');
       if (!name) return;
       api('api/fs/mkdir' + fsQuery(state.path), { name: name }).then(function(res){
@@ -456,14 +475,14 @@ footer{padding:22px;text-align:center;color:#5f7395;font-size:11.5px}
 
     var depth = 0;
     document.addEventListener('dragenter', function(e){
-      if (!state.writable) return;
+      if (!state.canWrite) return;
       e.preventDefault(); depth++;
       document.body.style.outline = '3px dashed #38bdf8';
     });
-    document.addEventListener('dragover', function(e){ if (state.writable) e.preventDefault(); });
+    document.addEventListener('dragover', function(e){ if (state.canWrite) e.preventDefault(); });
     document.addEventListener('dragleave', function(){ depth = Math.max(0, depth - 1); if (!depth) document.body.style.outline = 'none'; });
     document.addEventListener('drop', function(e){
-      if (!state.writable) return;
+      if (!state.canWrite) return;
       e.preventDefault(); depth = 0; document.body.style.outline = 'none';
       var items = e.dataTransfer ? e.dataTransfer.items : null;
       if (!items) return;

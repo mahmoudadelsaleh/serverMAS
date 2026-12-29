@@ -49,6 +49,18 @@ class MainActivity : Activity() {
         showServers()
     }
 
+    private val pickUploads = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNullOrEmpty()) return@registerForActivityResult
+        val engine = uploader ?: return@registerForActivityResult
+        uris.forEach { uri ->
+            val name = queryName(uri) ?: "ملف"
+            val size = querySize(uri)
+            val job = Uploader.Job(uri, name, "", size)
+            addJobRow(job)
+            engine.enqueue(job)
+        }
+    }
+
     override fun onDestroy() {
         stopDiscovery()
         super.onDestroy()
@@ -422,6 +434,11 @@ class MainActivity : Activity() {
     }
 
     private var itemsHolder: LinearLayout? = null
+    private var uploader: Uploader? = null
+    private var queueHolder: LinearLayout? = null
+    private val jobBars = HashMap<Uploader.Job, ProgressBar>()
+    private val jobStates = HashMap<Uploader.Job, TextView>()
+    private var writableShare = false
 
     private fun renderItems(item: ClientStore.Server, list: List<JSONObject>, query: String, category: String) {
         val holder = itemsHolder ?: return
@@ -512,6 +529,48 @@ class MainActivity : Activity() {
                 head.addView(UiKit.label(this, body.optString("title", ""), 11f))
                 content.addView(head)
 
+                writableShare = body.optBoolean("writable", false)
+                val canWrite = body.optBoolean("canWrite", false)
+                val engine = Uploader(contentResolver, target.base, target.token, share, ::onUploadUpdate)
+                engine.rootToken = token ?: ""
+                uploader = engine
+                queueHolder = null
+
+                if (canWrite) {
+                    val writeCard = UiKit.card(this)
+                    writeCard.addView(UiKit.title(this, "الكتابة مفتوحة على المجلد ده"))
+                    writeCard.addView(UiKit.label(this, "ارفع ملفات، اعمل مجلد جديد، أو عدّل اسم وحذف أي ملف من تحت.", 11.5f))
+                    val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    buttons.addView(UiKit.button(this, "رفع ملفات", UiKit.GREEN).apply {
+                        textSize = 12f
+                        layoutParams = UiKit.weight()
+                        setOnClickListener { pickUploads.launch(arrayOf("*/*")) }
+                    })
+                    buttons.addView(UiKit.gap(this, 8))
+                    buttons.addView(UiKit.button(this, "مجلد جديد", UiKit.DEEP).apply {
+                        textSize = 12f
+                        layoutParams = UiKit.weight()
+                        setOnClickListener { newFolderDialog(target, share, token) }
+                    })
+                    writeCard.addView(buttons)
+                    val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    queueHolder = holder
+                    writeCard.addView(holder)
+                    content.addView(writeCard)
+                } else {
+                    val note = UiKit.card(this)
+                    note.addView(UiKit.title(this, if (writableShare) "الكتابة محتاجة صلاحية" else "المجلد ده للقراءة بس"))
+                    note.addView(
+                        UiKit.label(
+                            this,
+                            if (writableShare) "الجهاز ده مش مسموح له بالكتابة. اربط الجهاز تاني من تطبيق الخادم."
+                            else "عشان تفتح الكتابة: من تطبيق الخادم افتح المجلد، شغّل «الكتابة للعملاء»، وبعدها ارجع هنا تاني.",
+                            11.5f
+                        )
+                    )
+                    content.addView(note)
+                }
+
                 val entries = body.optJSONArray("items")
                 if (entries == null || entries.length() == 0) {
                     content.addView(UiKit.card(this).apply { addView(UiKit.label(this@MainActivity, "المجلد فاضي.", 12.5f)) })
@@ -544,12 +603,158 @@ class MainActivity : Activity() {
                         }
                     })
                     content.addView(row)
+                    if (canWrite) {
+                        val tools = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            setPadding(UiKit.dp(this@MainActivity, 4), 0, UiKit.dp(this@MainActivity, 4), UiKit.dp(this@MainActivity, 4))
+                        }
+                        tools.addView(UiKit.button(this, "تسمية", UiKit.SLATE).apply {
+                            textSize = 11f
+                            layoutParams = UiKit.weight()
+                            setOnClickListener { renameEntry(target, share, token, entry) }
+                        })
+                        tools.addView(UiKit.gap(this, 6))
+                        tools.addView(UiKit.button(this, "حذف", UiKit.RED).apply {
+                            textSize = 11f
+                            layoutParams = UiKit.weight()
+                            setOnClickListener { deleteEntry(target, share, token, entry) }
+                        })
+                        content.addView(tools)
+                    }
                 }
             }
         }
     }
 
     // ------------------------------------------------------------------ player
+
+
+    private fun newFolderDialog(server: ClientStore.Server, share: String, token: String?) {
+        val field = UiKit.field(this, "اسم المجلد", InputType.TYPE_CLASS_TEXT)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiKit.dp(this@MainActivity, 20), UiKit.dp(this@MainActivity, 8), UiKit.dp(this@MainActivity, 20), 0)
+        }
+        box.addView(field)
+        AlertDialog.Builder(this)
+            .setTitle("مجلد جديد")
+            .setView(box)
+            .setPositiveButton("إنشاء") { _, _ ->
+                val name = field.text.toString().trim()
+                if (name.isEmpty()) return@setPositiveButton
+                io.execute {
+                    val path = "/api/fs/mkdir?s=" + Uri.encode(share) + (if (token.isNullOrBlank()) "" else "&t=" + Uri.encode(token))
+                    val reply = Api.post(server.base, path, server.token, JSONObject().put("name", name))
+                    handler.post {
+                        if (reply.code !in 200..299) toast("مش قادر أعمل المجلد")
+                        showBrowse(server, share, token, shareTitle, false)
+                    }
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun renameEntry(server: ClientStore.Server, share: String, token: String?, entry: JSONObject) {
+        val current = entry.optString("title")
+        val field = UiKit.field(this, "الاسم الجديد", InputType.TYPE_CLASS_TEXT).apply { setText(current) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiKit.dp(this@MainActivity, 20), UiKit.dp(this@MainActivity, 8), UiKit.dp(this@MainActivity, 20), 0)
+        }
+        box.addView(field)
+        AlertDialog.Builder(this)
+            .setTitle("تسمية")
+            .setView(box)
+            .setPositiveButton("حفظ") { _, _ ->
+                val name = field.text.toString().trim()
+                if (name.isEmpty() || name == current) return@setPositiveButton
+                io.execute {
+                    val path = "/api/fs/rename?s=" + Uri.encode(share) +
+                        "&t=" + Uri.encode(entry.optString("id"))
+                    val reply = Api.post(server.base, path, server.token, JSONObject().put("name", name))
+                    handler.post {
+                        if (reply.code !in 200..299) toast("مش قادر أعدّل الاسم")
+                        showBrowse(server, share, token, shareTitle, false)
+                    }
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun deleteEntry(server: ClientStore.Server, share: String, token: String?, entry: JSONObject) {
+        AlertDialog.Builder(this)
+            .setTitle("حذف " + entry.optString("title") + "؟")
+            .setPositiveButton("حذف") { _, _ ->
+                io.execute {
+                    val path = "/api/fs/delete?s=" + Uri.encode(share) +
+                        "&t=" + Uri.encode(entry.optString("id"))
+                    val reply = Api.post(server.base, path, server.token, JSONObject())
+                    handler.post {
+                        if (reply.code !in 200..299) toast("مش قادر أحذف")
+                        showBrowse(server, share, token, shareTitle, false)
+                    }
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun queryName(uri: Uri): String? = runCatching {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+        }
+    }.getOrNull()
+
+    private fun querySize(uri: Uri): Long = runCatching {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getLong(index) else 0L
+        } ?: 0L
+    }.getOrDefault(0L)
+
+    private fun addJobRow(job: Uploader.Job) {
+        val holder = queueHolder ?: return
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, UiKit.dp(this@MainActivity, 6), 0, 0)
+        }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val name = UiKit.label(this, job.name, 11.5f, UiKit.TEXT).apply { maxLines = 1 }
+        head.addView(name, UiKit.weight())
+        val state = UiKit.label(this, "في الانتظار", 11f)
+        head.addView(state)
+        row.addView(head)
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        bar.max = 100
+        bar.progress = 0
+        row.addView(bar)
+        holder.addView(row)
+        jobBars[job] = bar
+        jobStates[job] = state
+    }
+
+    private fun onUploadUpdate(job: Uploader.Job) {
+        handler.post {
+            val bar = jobBars[job] ?: return@post
+            val state = jobStates[job] ?: return@post
+            val percent = if (job.size > 0) ((job.sent * 100) / job.size).toInt().coerceIn(0, 100) else 0
+            bar.progress = percent
+            state.text = when (job.state) {
+                "done" -> "تم"
+                "fail" -> job.error
+                "up" -> "$percent%"
+                else -> "بيتجهّز"
+            }
+            state.setTextColor(Color.parseColor(if (job.state == "fail") "#FCA5A5" else if (job.state == "done") "#6EE7B7" else UiKit.MUTED))
+            if (job.state == "done") {
+                val server = server
+                if (server != null) showBrowse(server, shareId, trail.lastOrNull(), shareTitle, false)
+            }
+        }
+    }
 
     private fun openPlayer(item: ClientStore.Server, entry: JSONObject) {
         val direct = entry.optString("url")

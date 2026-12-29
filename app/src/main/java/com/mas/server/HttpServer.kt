@@ -411,7 +411,7 @@ class HttpServer(private val context: Context) {
                 return
             }
             req.path == "/api/browse" -> {
-                browse(req, out, cfg, user, isAdmin, loggedIn)
+                browse(req, out, cfg, user, isAdmin, loggedIn, device != null)
                 return
             }
             req.path == "/d" -> {
@@ -767,7 +767,7 @@ class HttpServer(private val context: Context) {
 
     // -------------------------------------------------------------- browsing
 
-    private fun browse(req: Request, out: OutputStream, cfg: ServerConfig, user: String?, isAdmin: Boolean, loggedIn: Boolean) {
+    private fun browse(req: Request, out: OutputStream, cfg: ServerConfig, user: String?, isAdmin: Boolean, loggedIn: Boolean, devicePresent: Boolean) {
         val share = Store.findMedia(req.query["s"].orEmpty())
         if (share == null || !share.isFolder) {
             sendJson(out, 404, "{\"error\":\"missing\"}")
@@ -812,7 +812,8 @@ class HttpServer(private val context: Context) {
                 modified = entry.modified
             )
         }
-        sendJson(out, 200, Portal.browseJson(cfg, user ?: GUEST, isAdmin, share, currentName, crumbs, items))
+        val canWrite = share.writable && (isAdmin || devicePresent || (loggedIn && user != null && user != GUEST))
+        sendJson(out, 200, Portal.browseJson(cfg, user ?: GUEST, isAdmin, share, currentName, crumbs, items, canWrite))
     }
 
 
@@ -1359,7 +1360,7 @@ class HttpServer(private val context: Context) {
     }
 
     companion object {
-        const val SERVER_VERSION = "2.4.0"
+        const val SERVER_VERSION = "2.4.1"
         private const val MAX_CHUNK_BYTES = 4 * 1024 * 1024
         const val GUEST = "زائر"
         private const val HIDDEN_FOLDER = "مجلد"
