@@ -1,0 +1,40 @@
+name: Build Windows client
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build MasClient
+        run: dotnet build windows/MasClient/MasClient.csproj -c Release -o windows/out
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $readme = @'
+MAS Client - نسخة الويندوز
+1. فك الضغط في أي فولدر.
+2. شغّل MasClient.exe.
+3. لو الخادم مش ظاهر لوحده، اكتب عنوانه زي 192.168.1.5:9999 واضغط اتصال.
+4. اضغط ربط جهاز واكتب الـ6 أرقام اللي على الموبايل.
+
+محتاج .NET Framework 4.5.2 أو أحدث. ويندوز 8 و10 و11 فيه جاهز،
+وويندوز 7 SP1 محتاج يتثبت عليه مرة واحدة من مايكروسوفت.
+'@
+          Set-Content -Path windows/out/README.txt -Value $readme -Encoding UTF8
+          Compress-Archive -Path windows/out/* -DestinationPath MasClient-win.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mas-windows
+          path: MasClient-win.zip
